@@ -1,5 +1,5 @@
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiExample, extend_schema
 from rest_framework import filters, generics, status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -11,6 +11,25 @@ from journal.models import GymJournalEntry
 from journal.serializers import (
     GymJournalEntryInputSerializer,
     GymJournalEntrySerializer,
+)
+
+_UUID = "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+
+_JOURNAL_ENTRY_EXAMPLE = OpenApiExample(
+    "Log readiness reflection",
+    value={
+        "date": "2026-12-03",
+        "linked_workout_session_id": _UUID,
+        "energy_level": 4,
+        "muscle_soreness": 2,
+        "sleep_hours": 7.5,
+        "sleep_quality": "deep_rem",
+        "cns_drive": "fired_up",
+        "subjective_notes": "Slept well and felt ready for heavy squats.",
+        "protocol_adjustments": "Added an extra warm-up set on back squat.",
+        "tags": ["lower", "high-energy"],
+    },
+    request_only=True,
 )
 
 
@@ -38,7 +57,9 @@ class JournalEntryListView(generics.ListCreateAPIView):
         return super().get(request, *args, **kwargs)
 
     @extend_schema(
-        request=GymJournalEntryInputSerializer, responses={201: GymJournalEntrySerializer}
+        request=GymJournalEntryInputSerializer,
+        responses={201: GymJournalEntrySerializer},
+        examples=[_JOURNAL_ENTRY_EXAMPLE],
     )
     def post(self, request, *args, **kwargs):
         serializer = GymJournalEntryInputSerializer(data=request.data, context={"request": request})
@@ -59,7 +80,9 @@ class JournalEntryTodayView(generics.GenericAPIView):
         return Response(GymJournalEntrySerializer(entry).data)
 
     @extend_schema(
-        request=GymJournalEntryInputSerializer, responses={200: GymJournalEntrySerializer}
+        request=GymJournalEntryInputSerializer,
+        responses={200: GymJournalEntrySerializer},
+        examples=[_JOURNAL_ENTRY_EXAMPLE],
     )
     def post(self, request):
         entry = services.get_or_create_today(request.user)
@@ -91,7 +114,11 @@ class JournalEntryDetailView(generics.RetrieveUpdateAPIView):
     def get(self, request, *args, **kwargs):
         return super().get(request, *args, **kwargs)
 
-    @extend_schema(request=GymJournalEntryInputSerializer, responses=GymJournalEntrySerializer)
+    @extend_schema(
+        request=GymJournalEntryInputSerializer,
+        responses=GymJournalEntrySerializer,
+        examples=[_JOURNAL_ENTRY_EXAMPLE],
+    )
     def patch(self, request, *args, **kwargs):
         instance = self.get_object()
         serializer = GymJournalEntryInputSerializer(
@@ -101,6 +128,10 @@ class JournalEntryDetailView(generics.RetrieveUpdateAPIView):
         entry = services.save_entry(request.user, serializer.validated_data, instance=instance)
         return Response(GymJournalEntrySerializer(entry).data)
 
-    @extend_schema(request=GymJournalEntryInputSerializer, responses=GymJournalEntrySerializer)
+    @extend_schema(
+        request=GymJournalEntryInputSerializer,
+        responses=GymJournalEntrySerializer,
+        examples=[_JOURNAL_ENTRY_EXAMPLE],
+    )
     def put(self, request, *args, **kwargs):
         return self.patch(request, *args, **kwargs)

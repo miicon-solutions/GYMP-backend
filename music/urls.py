@@ -1,5 +1,5 @@
 from django.urls import path
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -40,6 +40,21 @@ class MusicQueueView(APIView):
 
     @extend_schema(
         request=MusicQueueAddInputSerializer,
+        examples=[
+            OpenApiExample(
+                "Add YouTube song",
+                value={
+                    "youtube_url": "https://www.youtube.com/watch?v=btPJPFnesV4",
+                    "video_id": "btPJPFnesV4",
+                    "title": "Survivor - Eye of the Tiger (Official HD Video)",
+                    "channel_title": "SurvivorVEVO",
+                    "thumbnail_url": "https://i.ytimg.com/vi/btPJPFnesV4/hqdefault.jpg",
+                    "duration_text": "4:04",
+                    "duration_seconds": 244,
+                },
+                request_only=True,
+            ),
+        ],
         responses={201: MusicQueueAddOutputSerializer},
         tags=["music"],
     )
@@ -87,6 +102,13 @@ class MusicQueueReportView(APIView):
 
     @extend_schema(
         request=MusicReportInputSerializer,
+        examples=[
+            OpenApiExample(
+                "Report song",
+                value={"reason": "Inappropriate lyrics for the gym floor"},
+                request_only=True,
+            ),
+        ],
         responses={200: MusicQueueStateOutputSerializer},
         tags=["music"],
     )
@@ -123,6 +145,16 @@ class MusicBlockUserListView(APIView):
 
     @extend_schema(
         request=MusicBlockUserInputSerializer,
+        examples=[
+            OpenApiExample(
+                "Block member from queue",
+                value={
+                    "user_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                    "reason": "Repeated spam submissions",
+                },
+                request_only=True,
+            ),
+        ],
         responses={200: MusicQueueStateOutputSerializer},
         tags=["music"],
     )
@@ -159,6 +191,7 @@ class MusicQueuePlayView(APIView):
     serializer_class = MusicQueueStateOutputSerializer
 
     @extend_schema(
+        operation_id="music_queue_play_head",
         request=None,
         responses={200: MusicQueueStateOutputSerializer},
         tags=["music"],
@@ -175,6 +208,13 @@ class MusicQueuePlaybackView(APIView):
 
     @extend_schema(
         request=MusicPlaybackInputSerializer,
+        examples=[
+            OpenApiExample(
+                "Set playback active",
+                value={"is_playback_active": True},
+                request_only=True,
+            ),
+        ],
         responses={200: MusicQueueStateOutputSerializer},
         tags=["music"],
     )
@@ -196,6 +236,18 @@ class MusicQueueReorderView(APIView):
 
     @extend_schema(
         request=MusicQueueReorderInputSerializer,
+        examples=[
+            OpenApiExample(
+                "Reorder queue",
+                value={
+                    "item_ids": [
+                        "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                        "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                    ]
+                },
+                request_only=True,
+            ),
+        ],
         responses={200: MusicQueueStateOutputSerializer},
         tags=["music"],
     )
@@ -214,6 +266,7 @@ class MusicQueueItemPlayView(APIView):
     serializer_class = MusicQueueStateOutputSerializer
 
     @extend_schema(
+        operation_id="music_queue_play_item",
         request=None,
         responses={200: MusicQueueStateOutputSerializer},
         tags=["music"],
@@ -245,6 +298,13 @@ class MusicQueueCompleteView(APIView):
 
     @extend_schema(
         request=MusicQueueCompleteInputSerializer,
+        examples=[
+            OpenApiExample(
+                "Complete current song",
+                value={"item_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6"},
+                request_only=True,
+            ),
+        ],
         responses={200: MusicQueueStateOutputSerializer},
         tags=["music"],
     )
@@ -264,6 +324,17 @@ class MusicSettingsView(APIView):
 
     @extend_schema(
         request=MusicSettingsInputSerializer,
+        examples=[
+            OpenApiExample(
+                "Update music settings",
+                value={
+                    "is_enabled": True,
+                    "require_approval": True,
+                    "max_songs_per_user": 3,
+                },
+                request_only=True,
+            ),
+        ],
         responses={200: MusicQueueStateOutputSerializer},
         tags=["music"],
     )
@@ -274,6 +345,17 @@ class MusicSettingsView(APIView):
 
     @extend_schema(
         request=MusicSettingsInputSerializer,
+        examples=[
+            OpenApiExample(
+                "Patch music settings",
+                value={
+                    "is_enabled": True,
+                    "require_approval": False,
+                    "max_songs_per_user": 2,
+                },
+                request_only=True,
+            ),
+        ],
         responses={200: MusicQueueStateOutputSerializer},
         tags=["music"],
     )
@@ -306,6 +388,7 @@ class MusicQueueHistoryClearView(APIView):
     serializer_class = MusicQueueStateOutputSerializer
 
     @extend_schema(
+        operation_id="music_queue_history_clear",
         request=None,
         responses={200: MusicQueueStateOutputSerializer},
         tags=["music"],
@@ -321,6 +404,7 @@ class MusicQueueHistoryItemView(APIView):
     serializer_class = MusicQueueStateOutputSerializer
 
     @extend_schema(
+        operation_id="music_queue_history_item_delete",
         responses={200: MusicQueueStateOutputSerializer},
         tags=["music"],
     )
@@ -365,6 +449,13 @@ class MusicGymPlaylistEnqueueView(APIView):
 
     @extend_schema(
         request=MusicPlaylistEnqueueInputSerializer,
+        examples=[
+            OpenApiExample(
+                "Enqueue selected gym tracks",
+                value={"video_ids": ["btPJPFnesV4", "Yhyp-_hX2s0", "7wtfhZwyrcc"]},
+                request_only=True,
+            ),
+        ],
         responses={200: MusicPlaylistEnqueueOutputSerializer},
         tags=["music"],
     )

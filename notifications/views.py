@@ -1,4 +1,4 @@
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiExample, extend_schema
 from rest_framework import generics
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -16,6 +16,151 @@ from notifications.serializers import (
     OpsAlertSettingsSerializer,
     OpsAlertSettingsUpdateInput,
     announcement_payload,
+)
+
+_ANNOUNCEMENT_ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+_MEMBER_ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+_STAFF_ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+
+_ANNOUNCEMENT_CREATE_MEMBER_REQUEST = OpenApiExample(
+    "Announce to one member",
+    value={
+        "scope": "member",
+        "member_id": _MEMBER_ID,
+        "title": "Payment reminder",
+        "body": "Your membership renews in 3 days.",
+        "send_push": True,
+        "send_sms": False,
+    },
+    request_only=True,
+)
+
+_ANNOUNCEMENT_CREATE_ACTIVE_REQUEST = OpenApiExample(
+    "Announce to active members",
+    value={
+        "scope": "active",
+        "title": "Holiday hours",
+        "body": "The gym is closed on Victory Day.",
+        "send_push": True,
+        "send_sms": True,
+    },
+    request_only=True,
+)
+
+_ANNOUNCEMENT_CREATE_RESPONSE = OpenApiExample(
+    "Announcement sent",
+    value={
+        "id": _ANNOUNCEMENT_ID,
+        "title": "Holiday hours",
+        "body": "The gym is closed on Victory Day.",
+        "scope": "active",
+        "member_id": None,
+        "recipient_count": 42,
+        "send_push_requested": True,
+        "send_sms_requested": True,
+        "created_at": "2026-12-01T09:00:00+06:00",
+        "created_by": {
+            "id": _STAFF_ID,
+            "name": "Karim Ahmed",
+            "short_id": "ST-0001",
+        },
+        "created": 42,
+        "push_requested": True,
+        "push_sent": 40,
+        "push_failed": 0,
+        "push_skipped_no_device": 2,
+        "push_skipped_disabled": 0,
+        "sms_requested": True,
+        "sms_sent": 38,
+        "sms_failed": 1,
+        "sms_skipped_disabled": 0,
+        "sms_skipped_no_phone": 3,
+    },
+    response_only=True,
+    status_codes=["201"],
+)
+
+_ANNOUNCEMENT_PATCH_REQUEST = OpenApiExample(
+    "Update announcement copy",
+    value={
+        "title": "Holiday hours (updated)",
+        "body": "The gym is closed on Victory Day — see you the 17th.",
+    },
+    request_only=True,
+)
+
+_ANNOUNCEMENT_PATCH_RESPONSE = OpenApiExample(
+    "Announcement updated",
+    value={
+        "id": _ANNOUNCEMENT_ID,
+        "title": "Holiday hours (updated)",
+        "body": "The gym is closed on Victory Day — see you the 17th.",
+        "scope": "active",
+        "member_id": None,
+        "recipient_count": 42,
+        "send_push_requested": True,
+        "send_sms_requested": True,
+        "created_at": "2026-12-01T09:00:00+06:00",
+        "created_by": {
+            "id": _STAFF_ID,
+            "name": "Karim Ahmed",
+            "short_id": "ST-0001",
+        },
+    },
+    response_only=True,
+    status_codes=["200"],
+)
+
+_RESEND_PUSH_RESPONSE = OpenApiExample(
+    "Push resent",
+    value={
+        "push_sent": 40,
+        "push_failed": 0,
+        "push_skipped_no_device": 2,
+        "push_skipped_disabled": 0,
+    },
+    response_only=True,
+    status_codes=["200"],
+)
+
+_RESEND_SMS_RESPONSE = OpenApiExample(
+    "SMS resent",
+    value={
+        "sms_sent": 38,
+        "sms_failed": 1,
+        "sms_skipped_disabled": 0,
+        "sms_skipped_no_phone": 3,
+    },
+    response_only=True,
+    status_codes=["200"],
+)
+
+_OPS_ALERT_PUT_REQUEST = OpenApiExample(
+    "Update ops alert settings",
+    value={
+        "enrollment_live_enabled": True,
+        "daily_digest_enabled": True,
+        "recipient_ids": [_STAFF_ID],
+    },
+    request_only=True,
+)
+
+_OPS_ALERT_PUT_RESPONSE = OpenApiExample(
+    "Ops alert settings saved",
+    value={
+        "enrollment_live_enabled": True,
+        "daily_digest_enabled": True,
+        "recipients": [
+            {
+                "id": _STAFF_ID,
+                "name": "Karim Ahmed",
+                "short_id": "ST-0001",
+                "phone": "+8801712345678",
+            }
+        ],
+    },
+    response_only=True,
+    status_codes=["200"],
 )
 
 
@@ -50,6 +195,11 @@ class AnnouncementList(generics.ListCreateAPIView):
     @extend_schema(
         request=AdminAnnouncementInput,
         responses={201: AdminAnnouncementCreateOutput},
+        examples=[
+            _ANNOUNCEMENT_CREATE_MEMBER_REQUEST,
+            _ANNOUNCEMENT_CREATE_ACTIVE_REQUEST,
+            _ANNOUNCEMENT_CREATE_RESPONSE,
+        ],
     )
     def post(self, request, *args, **kwargs):
         serializer = AdminAnnouncementInput(data=request.data)
@@ -75,7 +225,11 @@ class AnnouncementDetail(generics.GenericAPIView):
     def get(self, request, *args, **kwargs):
         return Response(announcement_payload(self.get_object()))
 
-    @extend_schema(request=AdminAnnouncementUpdateInput, responses=AdminAnnouncementSerializer)
+    @extend_schema(
+        request=AdminAnnouncementUpdateInput,
+        responses=AdminAnnouncementSerializer,
+        examples=[_ANNOUNCEMENT_PATCH_REQUEST, _ANNOUNCEMENT_PATCH_RESPONSE],
+    )
     def patch(self, request, *args, **kwargs):
         data = AdminAnnouncementUpdateInput(data=request.data, partial=True)
         data.is_valid(raise_exception=True)
@@ -92,7 +246,11 @@ class AnnouncementResendPush(generics.GenericAPIView):
     serializer_class = AdminAnnouncementResendOutput
     permission_classes = [StaffPermission("notifications.create")]
 
-    @extend_schema(request=None, responses=AdminAnnouncementResendOutput)
+    @extend_schema(
+        request=None,
+        responses=AdminAnnouncementResendOutput,
+        examples=[_RESEND_PUSH_RESPONSE],
+    )
     def post(self, request, *args, **kwargs):
         return Response(services.resend_announcement_push(request.user, self.kwargs["pk"]))
 
@@ -101,7 +259,11 @@ class AnnouncementResendSms(generics.GenericAPIView):
     serializer_class = AdminAnnouncementResendSmsOutput
     permission_classes = [StaffPermission("notifications.create")]
 
-    @extend_schema(request=None, responses=AdminAnnouncementResendSmsOutput)
+    @extend_schema(
+        request=None,
+        responses=AdminAnnouncementResendSmsOutput,
+        examples=[_RESEND_SMS_RESPONSE],
+    )
     def post(self, request, *args, **kwargs):
         return Response(services.resend_announcement_sms(request.user, self.kwargs["pk"]))
 
@@ -124,6 +286,7 @@ class OpsAlertSettingsView(APIView):
         responses=OpsAlertSettingsSerializer,
         tags=["notifications"],
         operation_id="admin_ops_alerts_settings_put",
+        examples=[_OPS_ALERT_PUT_REQUEST, _OPS_ALERT_PUT_RESPONSE],
     )
     def put(self, request):
         serializer = OpsAlertSettingsUpdateInput(data=request.data)

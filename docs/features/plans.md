@@ -191,7 +191,49 @@ Same body with `"limit_scope": "offer"` (or omit; default). Only paid first join
 that settle against **this** `offer_id` reduce `remaining`. A first join on
 another plan never burns these seats.
 
-### Sample — patch / deactivate offer
+### Sample — patch offer (full update)
+
+Partial bodies are allowed. This updates **one** plan’s offer only. Multi-plan
+apply uses `POST …/offers/replicate/` with `offer_id`.
+
+```http
+PATCH /api/v1/admin/plans/11111111-1111-1111-1111-111111111111/offers/22222222-2222-2222-2222-222222222222/
+Authorization: Bearer <staff_access_token>
+Content-Type: application/json
+
+{
+  "name": "Opening Offer",
+  "starts_on": "2026-12-03",
+  "ends_on": "2026-12-20",
+  "waive_admission": true,
+  "extra_discount_type": "none",
+  "extra_discount_value": 0,
+  "max_redemptions": 20,
+  "limit_scope": "gym",
+  "is_active": true
+}
+```
+
+```json
+{
+  "id": "22222222-2222-2222-2222-222222222222",
+  "plan_id": "11111111-1111-1111-1111-111111111111",
+  "name": "Opening Offer",
+  "starts_on": "2026-12-03",
+  "ends_on": "2026-12-20",
+  "waive_admission": true,
+  "extra_discount_type": "none",
+  "extra_discount_value": 0,
+  "max_redemptions": 20,
+  "limit_scope": "gym",
+  "is_active": true,
+  "redeemed_count": 0,
+  "remaining": 20,
+  "admission_waived": true
+}
+```
+
+### Sample — deactivate offer
 
 ```http
 PATCH /api/v1/admin/plans/11111111-1111-1111-1111-111111111111/offers/22222222-2222-2222-2222-222222222222/
@@ -205,17 +247,17 @@ Content-Type: application/json
 {
   "id": "22222222-2222-2222-2222-222222222222",
   "plan_id": "11111111-1111-1111-1111-111111111111",
-  "name": "Opening — free admission",
-  "starts_on": "2026-11-01",
-  "ends_on": "2026-12-31",
+  "name": "Opening Offer",
+  "starts_on": "2026-12-03",
+  "ends_on": "2026-12-20",
   "waive_admission": true,
-  "extra_discount_type": "percent",
-  "extra_discount_value": 10,
-  "max_redemptions": 50,
+  "extra_discount_type": "none",
+  "extra_discount_value": 0,
+  "max_redemptions": 20,
   "limit_scope": "gym",
   "is_active": false,
   "redeemed_count": 0,
-  "remaining": 50,
+  "remaining": 20,
   "admission_waived": false
 }
 ```

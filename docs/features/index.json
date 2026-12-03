@@ -289,11 +289,7 @@
         "api_v1_music_queue_complete_create",
         "api_v1_music_queue_create",
         "api_v1_music_queue_destroy",
-        "api_v1_music_queue_history_destroy",
-        "api_v1_music_queue_history_destroy_2",
         "api_v1_music_queue_history_play_create",
-        "api_v1_music_queue_play_create",
-        "api_v1_music_queue_play_create_2",
         "api_v1_music_queue_playback_create",
         "api_v1_music_queue_reorder_create",
         "api_v1_music_queue_report_create",
@@ -302,7 +298,11 @@
         "api_v1_music_queue_skip_create",
         "api_v1_music_search_retrieve",
         "api_v1_music_settings_create",
-        "api_v1_music_settings_partial_update"
+        "api_v1_music_settings_partial_update",
+        "music_queue_history_clear",
+        "music_queue_history_item_delete",
+        "music_queue_play_head",
+        "music_queue_play_item"
       ]
     },
     "notifications": {

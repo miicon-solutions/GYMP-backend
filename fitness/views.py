@@ -1,6 +1,6 @@
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiExample, extend_schema, extend_schema_view
 from rest_framework import filters, generics, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
@@ -18,6 +18,55 @@ from fitness.serializers import (
     FitnessProfileSerializer,
     SaveArticleOutputSerializer,
     SavedArticleSerializer,
+)
+
+_PROFILE_UPDATE_EXAMPLE = OpenApiExample(
+    "Update fitness profile",
+    value={
+        "experience_level": "intermediate",
+        "preferred_units": "metric",
+        "height_cm": 175,
+        "weight_kg": 78.5,
+        "age": 28,
+        "sex": "male",
+        "nutrition_goal": "gain_weight",
+        "motivation_notifications_enabled": True,
+        "motivation_frequency": "daily",
+        "daily_water_target_ml": 3000,
+        "daily_calorie_target": 2800,
+        "protein_target_g": 160,
+        "carbs_target_g": 320,
+        "fat_target_g": 80,
+    },
+    request_only=True,
+)
+
+_ANTHROPOMETRY_LOG_EXAMPLE = OpenApiExample(
+    "Log weigh-in",
+    value={
+        "weight": 78.5,
+        "weight_unit": "kg",
+        "body_fat_percentage": 18.5,
+        "waist_cm": 84.0,
+        "logged_at": "2026-12-03T08:30:00Z",
+    },
+    request_only=True,
+)
+
+_ARTICLE_EXAMPLE = OpenApiExample(
+    "Publish article",
+    value={
+        "title": "Progressive Overload Basics",
+        "url": "https://example.com/progressive-overload",
+        "excerpt": "How to add load without burning out.",
+        "source": "Pure Fitness",
+        "category": "training",
+        "tags": ["strength", "beginner"],
+        "reading_time_minutes": 5,
+        "cover_image_url": "https://example.com/cover.jpg",
+        "is_pinned": False,
+    },
+    request_only=True,
 )
 
 
@@ -42,7 +91,11 @@ class UserProfileView(generics.GenericAPIView):
         profile = services.get_profile(target)
         return Response(FitnessProfileSerializer(profile).data)
 
-    @extend_schema(request=FitnessProfileSerializer, responses=FitnessProfileSerializer)
+    @extend_schema(
+        request=FitnessProfileSerializer,
+        responses=FitnessProfileSerializer,
+        examples=[_PROFILE_UPDATE_EXAMPLE],
+    )
     def patch(self, request):
         target = self._target_user(request)
         serializer = FitnessProfileSerializer(
@@ -52,7 +105,11 @@ class UserProfileView(generics.GenericAPIView):
         updated = services.update_profile(target, serializer.validated_data)
         return Response(FitnessProfileSerializer(updated).data)
 
-    @extend_schema(request=FitnessProfileSerializer, responses=FitnessProfileSerializer)
+    @extend_schema(
+        request=FitnessProfileSerializer,
+        responses=FitnessProfileSerializer,
+        examples=[_PROFILE_UPDATE_EXAMPLE],
+    )
     def put(self, request):
         return self.patch(request)
 
@@ -79,7 +136,9 @@ class AnthropometryView(generics.ListCreateAPIView):
         return super().get(request, *args, **kwargs)
 
     @extend_schema(
-        request=AnthropometryInputSerializer, responses={201: AnthropometryLogSerializer}
+        request=AnthropometryInputSerializer,
+        responses={201: AnthropometryLogSerializer},
+        examples=[_ANTHROPOMETRY_LOG_EXAMPLE],
     )
     def post(self, request, *args, **kwargs):
         serializer = AnthropometryInputSerializer(data=request.data)
@@ -94,6 +153,23 @@ class AnthropometryView(generics.ListCreateAPIView):
         )
 
 
+@extend_schema_view(
+    create=extend_schema(
+        request=ArticleInputSerializer,
+        responses={201: ArticleSerializer},
+        examples=[_ARTICLE_EXAMPLE],
+    ),
+    update=extend_schema(
+        request=ArticleInputSerializer,
+        responses=ArticleSerializer,
+        examples=[_ARTICLE_EXAMPLE],
+    ),
+    partial_update=extend_schema(
+        request=ArticleInputSerializer,
+        responses=ArticleSerializer,
+        examples=[_ARTICLE_EXAMPLE],
+    ),
+)
 class ArticleViewSet(viewsets.ModelViewSet):
     """Fitness knowledge hub & educational article feed. Staff can publish & manage articles; members can read & save."""
 
