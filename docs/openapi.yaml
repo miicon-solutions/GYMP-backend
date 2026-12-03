@@ -1353,8 +1353,8 @@ paths:
       operationId: api_v1_admin_plans_offers_create
       description: Create a special offer on this plan. Pricing/waiver apply only
         to this plan_id. limit_scope controls first-N seat counting (offer|plan|gym),
-        not cross-plan fan-out. Clients that need the same deal on every duration
-        POST once per plan — see docs/features/plans.md.
+        not cross-plan fan-out. Prefer POST …/offers/replicate/ to apply the same
+        deal to other durations in one transaction — see docs/features/plans.md.
       parameters:
       - in: path
         name: id
@@ -1475,6 +1475,65 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/admin/plans/{id}/offers/replicate/:
+    post:
+      operationId: api_v1_admin_plans_offers_replicate_create
+      description: 'Atomic apply-to-other-plans: upsert the offer on this plan (create,
+        or update when offer_id is set) and create the same writable fields on every
+        other plan (apply_to=all_other_plans) or on target_plan_ids. Overlap or amount-discount
+        failures roll back all rows. Updating the source offer also requires plans.update.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - plans
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OfferReplicateInput'
+            examples:
+              ReplicateOfferToAllOtherPlans:
+                value:
+                  name: Opening — free admission
+                  starts_on: '2026-11-01'
+                  ends_on: '2026-12-31'
+                  waive_admission: true
+                  extra_discount_type: percent
+                  extra_discount_value: 10
+                  max_redemptions: 50
+                  limit_scope: gym
+                  is_active: true
+                  apply_to: all_other_plans
+                summary: 'One transactional call: upsert on the path plan, then create
+                  the same writable fields on every other plan (or explicit target_plan_ids).'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OfferReplicateInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OfferReplicateInput'
+        required: true
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferReplicateOutput'
+          description: ''
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferReplicateOutput'
+          description: ''
   /api/v1/admin/reports/admission/:
     get:
       operationId: admin_report_admission
@@ -10103,6 +10162,90 @@ components:
       - redeemed_count
       - remaining
       - starts_on
+    OfferReplicateInput:
+      type: object
+      description: Upsert an offer on the path plan and create the same deal on other
+        plans.
+      properties:
+        name:
+          type: string
+          maxLength: 200
+        starts_on:
+          type: string
+          format: date
+        ends_on:
+          type: string
+          format: date
+        waive_admission:
+          type: boolean
+          default: false
+        extra_discount_type:
+          enum:
+          - none
+          - amount
+          - percent
+          type: string
+          description: '* `none` - none
+
+            * `amount` - amount
+
+            * `percent` - percent'
+          x-spec-enum-id: d48bf11704ebb1fb
+          default: none
+        extra_discount_value:
+          type: integer
+          minimum: 0
+          default: 0
+        max_redemptions:
+          type: integer
+          minimum: 1
+          nullable: true
+        limit_scope:
+          enum:
+          - offer
+          - plan
+          - gym
+          type: string
+          description: '* `offer` - offer
+
+            * `plan` - plan
+
+            * `gym` - gym'
+          x-spec-enum-id: 4033ce37acf34a8d
+          default: offer
+        is_active:
+          type: boolean
+          default: true
+        offer_id:
+          type: string
+          format: uuid
+          nullable: true
+        apply_to:
+          enum:
+          - all_other_plans
+          - null
+          type: string
+          description: '* `all_other_plans` - all_other_plans'
+          x-spec-enum-id: 4bf61d2c0b9f524a
+          nullable: true
+        target_plan_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+      required:
+      - ends_on
+      - name
+      - starts_on
+    OfferReplicateOutput:
+      type: object
+      properties:
+        offers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Offer'
+      required:
+      - offers
     OpsAlertRecipient:
       type: object
       properties:

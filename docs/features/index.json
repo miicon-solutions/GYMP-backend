@@ -80,6 +80,7 @@
         "api_v1_admin_plans_offers_destroy",
         "api_v1_admin_plans_offers_list",
         "api_v1_admin_plans_offers_partial_update",
+        "api_v1_admin_plans_offers_replicate_create",
         "api_v1_admin_plans_partial_update",
         "api_v1_member_plans_list",
         "api_v1_member_plans_retrieve",

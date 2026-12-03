@@ -112,6 +112,7 @@ from plans.views import (
     MemberPlanList,
     OfferDetail,
     OfferList,
+    OfferReplicate,
     PlanDetail,
     PlanList,
     PublicPlanList,
@@ -913,6 +914,7 @@ api = [
     path("admin/plans/", PlanList.as_view()),
     path("admin/plans/<uuid:pk>/", PlanDetail.as_view()),
     path("admin/plans/<uuid:pk>/offers/", OfferList.as_view()),
+    path("admin/plans/<uuid:pk>/offers/replicate/", OfferReplicate.as_view()),
     path("admin/plans/<uuid:pk>/offers/<uuid:offer_id>/", OfferDetail.as_view()),
     path(
         "admin/staff/permissions/catalog/",

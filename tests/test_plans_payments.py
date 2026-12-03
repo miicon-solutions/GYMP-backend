@@ -910,3 +910,101 @@ def test_admin_offer_accepts_max_redemptions_and_limit_scope(client, staff, plan
         format="json",
     )
     assert bad.status_code == 400
+
+
+def test_admin_offer_replicate_all_other_plans_atomic(client, staff, plan):
+    client.force_authenticate(staff)
+    quarterly = Plan.objects.create(
+        name="Quarterly",
+        duration_months=3,
+        monthly_rate_taka=1500,
+        admission_fee_taka=1000,
+    )
+    yearly = Plan.objects.create(
+        name="Yearly",
+        duration_months=12,
+        monthly_rate_taka=1200,
+        admission_fee_taka=1000,
+    )
+    today = timezone.localdate().isoformat()
+    body = {
+        "name": "Opening Offer",
+        "starts_on": today,
+        "ends_on": "2030-01-01",
+        "waive_admission": True,
+        "max_redemptions": 20,
+        "limit_scope": "gym",
+        "apply_to": "all_other_plans",
+    }
+    created = client.post(
+        f"/api/v1/admin/plans/{plan.pk}/offers/replicate/",
+        body,
+        format="json",
+    )
+    assert created.status_code == 201
+    offers = created.data["offers"]
+    assert len(offers) == 3
+    plan_ids = {row["plan_id"] for row in offers}
+    assert plan_ids == {str(plan.pk), str(quarterly.pk), str(yearly.pk)}
+    assert all(row["name"] == "Opening Offer" for row in offers)
+    assert Offer.objects.count() == 3
+
+    # Overlap on one target rolls back a source-only update as well.
+    before = Offer.objects.get(plan=plan).name
+    conflict = client.post(
+        f"/api/v1/admin/plans/{plan.pk}/offers/replicate/",
+        {
+            **body,
+            "name": "Should Roll Back",
+            "offer_id": offers[0]["id"],
+            "target_plan_ids": [str(quarterly.pk)],
+        },
+        format="json",
+    )
+    assert conflict.status_code == 409
+    assert Offer.objects.get(plan=plan).name == before
+    assert Offer.objects.filter(plan=quarterly).count() == 1
+
+
+def test_admin_offer_replicate_updates_source_and_targets(client, staff, plan):
+    client.force_authenticate(staff)
+    other = Plan.objects.create(
+        name="Quarterly",
+        duration_months=3,
+        monthly_rate_taka=1500,
+        admission_fee_taka=1000,
+    )
+    today = timezone.localdate().isoformat()
+    seed = client.post(
+        f"/api/v1/admin/plans/{plan.pk}/offers/",
+        {
+            "name": "Seed",
+            "starts_on": today,
+            "ends_on": "2030-01-01",
+            "waive_admission": True,
+            "max_redemptions": 10,
+            "limit_scope": "offer",
+        },
+        format="json",
+    )
+    assert seed.status_code == 201
+    updated = client.post(
+        f"/api/v1/admin/plans/{plan.pk}/offers/replicate/",
+        {
+            "name": "Opening Offer",
+            "starts_on": today,
+            "ends_on": "2030-01-01",
+            "waive_admission": True,
+            "max_redemptions": 20,
+            "limit_scope": "gym",
+            "is_active": True,
+            "offer_id": seed.data["id"],
+            "target_plan_ids": [str(other.pk)],
+        },
+        format="json",
+    )
+    assert updated.status_code == 200
+    assert len(updated.data["offers"]) == 2
+    assert updated.data["offers"][0]["id"] == seed.data["id"]
+    assert updated.data["offers"][0]["max_redemptions"] == 20
+    assert updated.data["offers"][1]["plan_id"] == str(other.pk)

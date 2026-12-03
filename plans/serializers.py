@@ -104,3 +104,51 @@ class OfferInput(OfferSerializer):
             }.items():
                 attrs.setdefault(key, value)
         return attrs
+
+
+class OfferReplicateInput(serializers.Serializer):
+    """Upsert an offer on the path plan and create the same deal on other plans."""
+
+    name = serializers.CharField(max_length=200)
+    starts_on = serializers.DateField()
+    ends_on = serializers.DateField()
+    waive_admission = serializers.BooleanField(required=False, default=False)
+    extra_discount_type = serializers.ChoiceField(
+        choices=["none", "amount", "percent"], required=False, default="none"
+    )
+    extra_discount_value = serializers.IntegerField(required=False, default=0, min_value=0)
+    max_redemptions = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+    limit_scope = serializers.ChoiceField(
+        choices=["offer", "plan", "gym"], required=False, default="offer"
+    )
+    is_active = serializers.BooleanField(required=False, default=True)
+    offer_id = serializers.UUIDField(required=False, allow_null=True)
+    apply_to = serializers.ChoiceField(
+        choices=["all_other_plans"], required=False, allow_null=True
+    )
+    target_plan_ids = serializers.ListField(
+        child=serializers.UUIDField(), required=False, default=list
+    )
+
+    def validate(self, attrs):
+        apply_to = attrs.get("apply_to")
+        targets = attrs.get("target_plan_ids") or []
+        if apply_to is None and not targets:
+            raise serializers.ValidationError(
+                {
+                    "target_plan_ids": (
+                        "Provide target_plan_ids or apply_to=all_other_plans."
+                    )
+                }
+            )
+        if attrs["ends_on"] < attrs["starts_on"]:
+            raise serializers.ValidationError(
+                {"ends_on": "Must be on or after the start date."}
+            )
+        if attrs["extra_discount_type"] == "percent" and attrs["extra_discount_value"] > 100:
+            raise serializers.ValidationError({"extra_discount_value": "Maximum is 100."})
+        return attrs
+
+
+class OfferReplicateOutput(serializers.Serializer):
+    offers = OfferSerializer(many=True)

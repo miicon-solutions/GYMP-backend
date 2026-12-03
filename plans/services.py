@@ -2,6 +2,7 @@ from datetime import datetime, time
 
 from django.db import transaction
 from django.db.models import ProtectedError
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
@@ -235,3 +236,129 @@ def delete_offer(actor, instance):
     require_admin(actor)
     instance.delete()
     record(actor, "plan", "delete", "adminActivityPlanOfferDeleted", {"name": instance.name})
+
+
+def _offer_writable(data):
+    return {
+        key: data[key]
+        for key in (
+            "name",
+            "starts_on",
+            "ends_on",
+            "waive_admission",
+            "extra_discount_type",
+            "extra_discount_value",
+            "max_redemptions",
+            "limit_scope",
+            "is_active",
+        )
+        if key in data
+    }
+
+
+@transaction.atomic
+def replicate_offer(
+    actor,
+    source_plan,
+    data,
+    *,
+    offer_id=None,
+    target_plan_ids=None,
+    apply_to=None,
+):
+    """Upsert offer on source_plan and create the same fields on target plans.
+
+    All plans are locked and written in one transaction so a mid-list overlap
+    conflict rolls back the source change as well.
+    """
+    from core.api import require_staff_permission
+
+    require_admin(actor)
+    require_staff_permission(actor, "plans.create")
+    if offer_id is not None:
+        require_staff_permission(actor, "plans.update")
+
+    source_plan = Plan.objects.select_for_update().get(pk=source_plan.pk)
+    offer_data = _offer_writable(data)
+    validate_offer({**offer_data})
+
+    if apply_to == "all_other_plans":
+        targets = list(
+            Plan.objects.select_for_update()
+            .exclude(pk=source_plan.pk)
+            .order_by("-duration_months", "name")
+        )
+    else:
+        wanted = list(dict.fromkeys(target_plan_ids or []))
+        if source_plan.pk in wanted:
+            raise ValidationError(
+                {"target_plan_ids": "Do not include the source plan id."}
+            )
+        targets = list(
+            Plan.objects.select_for_update()
+            .filter(pk__in=wanted)
+            .order_by("-duration_months", "name")
+        )
+        if len(targets) != len(wanted):
+            raise ValidationError({"target_plan_ids": "One or more plans were not found."})
+
+    plans_for_amount = [source_plan, *targets]
+    if offer_data.get("extra_discount_type") == "amount":
+        min_period = min(
+            plan.monthly_rate_taka * plan.duration_months for plan in plans_for_amount
+        )
+        if offer_data.get("extra_discount_value", 0) > min_period:
+            raise ValidationError(
+                {
+                    "extra_discount_value": (
+                        "Discount exceeds the smallest target plan period price."
+                    )
+                }
+            )
+
+    source_instance = None
+    if offer_id is not None:
+        source_instance = get_object_or_404(Offer, pk=offer_id, plan=source_plan)
+
+    # Bypass nested save_offer permission re-checks; we already gated above.
+    results = [
+        _save_offer_locked(actor, source_plan, offer_data, source_instance),
+    ]
+    for plan in targets:
+        results.append(_save_offer_locked(actor, plan, offer_data, None))
+    record(
+        actor,
+        "plan",
+        "create" if source_instance is None else "update",
+        "adminActivityPlanOfferReplicated",
+        {
+            "name": results[0].name,
+            "plan_count": len(results),
+        },
+    )
+    return results
+
+
+def _save_offer_locked(actor, plan, data, instance=None):
+    """Create/update an offer with plan already locked; no nested require_admin."""
+    values = {f.name: getattr(instance, f.name) for f in Offer._meta.fields} if instance else {}
+    values.update(data)
+    validate_offer(values)
+    if (
+        values["is_active"]
+        and Offer.objects.filter(
+            plan=plan,
+            is_active=True,
+            starts_on__lte=values["ends_on"],
+            ends_on__gte=values["starts_on"],
+        )
+        .exclude(pk=getattr(instance, "pk", None))
+        .exists()
+    ):
+        raise Conflict("This offer overlaps another active offer.")
+    if instance:
+        for key, value in data.items():
+            setattr(instance, key, value)
+        instance.save()
+        return instance
+    return Offer.objects.create(plan=plan, **data)
