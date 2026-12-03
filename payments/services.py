@@ -1,3 +1,4 @@
+import logging
 import secrets
 from datetime import UTC, timedelta
 from decimal import Decimal, InvalidOperation
@@ -15,6 +16,8 @@ from payments import gateway
 from payments.models import CashPaymentRequest, Payment, PaymentSession
 from plans.models import Plan
 from plans.services import active_offer, pricing
+
+logger = logging.getLogger(__name__)
 
 PACK_DAYS = {1: 30, 3: 90, 6: 180, 9: 270, 12: 365}
 READMISSION_LAPSE_DAYS = 180
@@ -250,8 +253,8 @@ def settle(session, result):
 def activate(member, plan, expires):
     from accounts.identifiers import is_temporary_member_id, next_display
 
-    # First successful online settle or cash payment replaces PFT-######.
-    # Later renewals keep the 9-digit serial already stored.
+    # First successful online settle or cash payment replaces PFT-####.
+    # Later renewals keep the PF-#### id already stored.
     if is_temporary_member_id(member.member_id):
         member.member_id = next_display("member")
     member.plan, member.expires_on, member.membership_status = plan, expires, "active"
@@ -349,8 +352,12 @@ def cash_preview(actor, member, plan_id):
     return cash_details(member, get_plan(plan_id))[0]
 
 
+_LATIN_DIGITS = "0123456789"
+_BANGLA_DIGITS = "০১২৩৪৫৬৭৮৯"
+
+
 def format_taka(amount):
-    raw = str(abs(amount))
+    raw = str(abs(int(amount)))
     if len(raw) <= 3:
         return "৳" + raw
     leading, last = raw[:-3], raw[-3:]
@@ -359,6 +366,21 @@ def format_taka(amount):
         groups.insert(0, leading[-2:])
         leading = leading[:-2]
     return "৳" + ",".join(groups + [last])
+
+
+def to_localized_digits(value: str, language: str = "bn") -> str:
+    """Map ASCII digits to Bangla when language is bn; leave other chars intact."""
+    if language != "bn":
+        return value
+    return "".join(
+        _BANGLA_DIGITS[_LATIN_DIGITS.index(ch)] if ch in _LATIN_DIGITS else ch for ch in value
+    )
+
+
+def format_taka_localized(amount, language: str = "bn") -> str:
+    """Indian-comma ৳ amount with locale digits (en=ASCII, bn=Bangla)."""
+    lang = language if language in ("en", "bn") else "bn"
+    return to_localized_digits(format_taka(amount), lang)
 
 
 def _cash_audit(actor, member, plan, payment, kind, previous_plan_name):
@@ -500,7 +522,15 @@ def create_cash_request(user, data):
     def _push_staff():
         from notifications.services import notify_staff_cash_request
 
-        notify_staff_cash_request(req_id)
+        try:
+            result = notify_staff_cash_request(req_id)
+        except Exception:
+            logger.exception("Staff cash-request notify failed for %s", req_id)
+            return
+        if result.get("sent", 0) == 0:
+            logger.warning(
+                "Staff cash-request notify sent=0 for %s: %s", req_id, result
+            )
 
     transaction.on_commit(_push_staff, robust=True)
     return req
@@ -551,8 +581,9 @@ def list_admin_cash_requests(actor, status="pending", member_id=None):
     if status:
         rows = rows.filter(status=status)
     if member_id:
-        rows = rows.filter(member_id=member_id)
-    return list(rows[:100])
+        # Same User UUID as CashPaymentRequestSerializer.member_id / admin member detail.
+        rows = rows.filter(member__user_id=member_id)
+    return list(rows.order_by("-requested_at", "-id")[:100])
 
 
 def list_member_admin_cash_requests(actor, member):
@@ -606,9 +637,32 @@ def accept_cash_request(actor, request_id):
     req.payment = payment
     req.save(update_fields=["status", "resolved_at", "resolved_by", "payment", "updated_at"])
     _notify_payment(member, payment)
-    from notifications.services import mark_staff_cash_request_notifications_read
+    from notifications.services import (
+        mark_staff_cash_request_notifications_read,
+        notify_staff_cash_request_resolved,
+    )
 
     mark_staff_cash_request_notifications_read(req.pk)
+    req_id = req.pk
+    actor_id = actor.pk
+
+    def _notify_staff_accepted():
+        from accounts.models import User
+
+        try:
+            acting = User.objects.get(pk=actor_id)
+            result = notify_staff_cash_request_resolved(acting, req_id, accepted=True)
+        except Exception:
+            logger.exception(
+                "Staff cash-request accept notify failed for %s", req_id
+            )
+            return
+        if result.get("sent", 0) == 0:
+            logger.warning(
+                "Staff cash-request accept notify sent=0 for %s: %s", req_id, result
+            )
+
+    transaction.on_commit(_notify_staff_accepted, robust=True)
     return req, payment, member
 
 
@@ -635,8 +689,29 @@ def reject_cash_request(actor, request_id):
     from notifications.services import (
         mark_staff_cash_request_notifications_read,
         notify_cash_rejected,
+        notify_staff_cash_request_resolved,
     )
 
     notify_cash_rejected(member.user, req.pk)
     mark_staff_cash_request_notifications_read(req.pk)
+    req_id = req.pk
+    actor_id = actor.pk
+
+    def _notify_staff_rejected():
+        from accounts.models import User
+
+        try:
+            acting = User.objects.get(pk=actor_id)
+            result = notify_staff_cash_request_resolved(acting, req_id, accepted=False)
+        except Exception:
+            logger.exception(
+                "Staff cash-request reject notify failed for %s", req_id
+            )
+            return
+        if result.get("sent", 0) == 0:
+            logger.warning(
+                "Staff cash-request reject notify sent=0 for %s: %s", req_id, result
+            )
+
+    transaction.on_commit(_notify_staff_rejected, robust=True)
     return req

@@ -4,39 +4,145 @@ Public plan catalog plus admin plan/offer CRUD. Member-facing plan list/detail a
 
 - **OpenAPI:** `/openapi/v1/plans.yaml`
 - **Paths:** `/api/v1/public/plans/`, `/api/v1/member/plans/`, `/api/v1/admin/plans/`
-- **Auth:** public list is open; member/admin require Bearer
+- **Auth:** public list is open; member/admin require Bearer (`plans.view` /
+  `plans.create` / `plans.update` / `plans.delete` for admin writes)
 
-### Sample — public list
+## Admin plan CRUD
+
+| Method | Path | Permission |
+|---|---|---|
+| `GET` | `/api/v1/admin/plans/` | `plans.view` |
+| `POST` | `/api/v1/admin/plans/` | `plans.create` |
+| `PATCH` | `/api/v1/admin/plans/{id}/` | `plans.update` |
+| `DELETE` | `/api/v1/admin/plans/{id}/` | `plans.delete` |
+
+There is no admin single-plan `GET` — use the list. At most **one plan per**
+`duration_months` (`1` \| `3` \| `6` \| `9` \| `12`). Lists order longest
+duration first. `catalog_id` is server-owned (seeded catalog); clients must not
+send it on create (400).
+
+Writable: `name`, `monthly_rate_taka`, `admission_fee_taka`, `duration_months`,
+`discount_type` (`none` \| `amount` \| `percent`), `discount_value`, `is_active`.
+
+Computed on every plan read (admin, member, public): `period_coverage_taka`,
+`renewal_taka`, `standing_discount_taka`, `offer_discount_taka`,
+`effective_renewal_taka`, `effective_first_payment_taka`, `first_payment_taka`,
+`admission_waived`, `active_offer`.
+
+Delete behavior: catalog plans soft-deactivate (`is_active=false`); custom plans
+hard-delete, or **409** when payment/membership history still references them.
+
+### Sample — create plan
+
+```http
+POST /api/v1/admin/plans/
+Authorization: Bearer <staff_access_token>
+Content-Type: application/json
+
+{
+  "name": "Quarterly",
+  "duration_months": 3,
+  "monthly_rate_taka": 1500,
+  "admission_fee_taka": 1000,
+  "discount_type": "amount",
+  "discount_value": 500,
+  "is_active": true
+}
+```
+
+```json
+{
+  "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "name": "Quarterly",
+  "catalog_id": null,
+  "monthly_rate_taka": 1500,
+  "admission_fee_taka": 1000,
+  "duration_months": 3,
+  "discount_type": "amount",
+  "discount_value": 500,
+  "is_active": true,
+  "renewal_taka": 4500,
+  "period_coverage_taka": 4500,
+  "standing_discount_taka": 500,
+  "offer_discount_taka": 0,
+  "effective_renewal_taka": 4000,
+  "effective_first_payment_taka": 5000,
+  "first_payment_taka": 5000,
+  "admission_waived": false,
+  "active_offer": null
+}
+```
+
+Math: `period = monthly_rate × duration` → standing discount → live offer
+discount → `effective_renewal_taka`; first payment adds admission unless the live
+offer waives it.
+
+### Sample — public / member list
 
 ```http
 GET /api/v1/public/plans/
 ```
 
-Admin writes use `name`, `monthly_rate_taka`, `admission_fee_taka`, `duration_months`, discount fields, `is_active`. Offers attach under `/admin/plans/{id}/offers/`.
+Same plan shape as admin (pricing + `active_offer` only). Public needs no auth;
+member list/detail require Bearer and return **active** plans only.
 
-### Special offers (first-N admission waiver)
+## Special offers
 
-Offers are date-bounded on a base plan (`starts_on`/`ends_on` inclusive, Asia/Dhaka). Active date ranges on one plan cannot overlap.
+Offers are date-bounded on **one** base plan (`starts_on`/`ends_on` inclusive,
+Asia/Dhaka). Active date ranges on the **same** plan cannot overlap (**409**).
 
-Writable fields: `name`, `starts_on`, `ends_on`, `waive_admission`, `extra_discount_type`, `extra_discount_value`, `max_redemptions` (null = unlimited), `limit_scope` (`offer` | `plan` | `gym`, default `offer`), `is_active`.
+| Method | Path | Permission |
+|---|---|---|
+| `GET` | `/api/v1/admin/plans/{id}/offers/` | `plans.view` |
+| `POST` | `/api/v1/admin/plans/{id}/offers/` | `plans.create` |
+| `PATCH` | `/api/v1/admin/plans/{id}/offers/{offer_id}/` | `plans.update` |
+| `DELETE` | `/api/v1/admin/plans/{id}/offers/{offer_id}/` | `plans.delete` |
 
-Computed on read (list/detail/`active_offer`): `redeemed_count`, `remaining`, `admission_waived`.
+Writable: `name`, `starts_on`, `ends_on`, `waive_admission`,
+`extra_discount_type`, `extra_discount_value`, `max_redemptions` (null =
+unlimited; if set ≥ 1), `limit_scope` (`offer` \| `plan` \| `gym`, default
+`offer`), `is_active`.
 
-- Admission waiver applies only while `waive_admission` is true **and** seats remain (`remaining` is null or &gt; 0).
+Computed on read (offer list/detail and plan `active_offer`): `redeemed_count`,
+`remaining`, `admission_waived`.
+
+### Pricing vs seats (read this first)
+
+An offer only changes **catalog pricing** for the plan it is attached to.
+`active_offer` is resolved per plan: `plan.offers` filtered to active + date
+window. Creating an offer on Monthly does **not** waive admission on Quarterly.
+
+`limit_scope` only controls how **first-N seats** (`max_redemptions`) are
+counted for that offer’s `remaining` / `admission_waived`. It is **not**
+“apply this deal to other plans.”
+
+| `limit_scope` | What burns a seat |
+|---|---|
+| `offer` (default) | Paid first joins linked to **this offer id** |
+| `plan` | Paid first joins on **this plan** with `paid_at` on/after `starts_on` |
+| `gym` | **All** paid first joins gym-wide with `paid_at` on/after `starts_on` |
+
+Rules:
+
+- Admission waiver applies only while `waive_admission` is true **and** seats
+  remain (`remaining` is null or > 0).
 - Extra period discount still applies when seats are exhausted.
-- Seat counts reserve only when payment succeeds (online IPN settle or admin cash accept) — **not** when browsing plans or creating a pending session/cash request.
-  - **Paid** true first joins (`is_first_payment=True`) count permanently.
-  - Pending checkouts do not reduce `remaining`; choosing a plan / payment method alone does not consume a seat.
-  - Re-admission after a 180-day lapse (`is_first_payment=False`) never burns first-N seats, even when admission is charged or waived.
-- `limit_scope=offer`: paid redemptions linked to this offer.
-- `limit_scope=plan`: paid first payments on this plan with `paid_at` on/after `starts_on`.
-- `limit_scope=gym`: all paid first payments gym-wide with `paid_at` on/after `starts_on`.
-- Checkout freezes amounts in `pricing_snapshot` (includes `offer_id`, `admission_waived`); settlement honors the freeze even if seats later exhaust.
+- Seats reserve only when payment succeeds (online IPN settle or admin cash
+  accept) — **not** on browse, pending sessions, or pending cash requests.
+- Only paid true first joins (`is_first_payment=True`) count. Re-admission after
+  a 180-day lapse (`is_first_payment=False`) never burns seats.
+- Checkout freezes amounts in `pricing_snapshot` (`offer_id`, `admission_waived`);
+  settlement honors the freeze even if seats later exhaust.
+- Past-`ends_on` active offers are auto-deactivated on read paths.
 
-### Sample — create limited offer
+### Sample — create offer on one plan (`limit_scope=gym`)
+
+Staff Bearer. Offer lives on Monthly only; gym scope shares the seat pool
+gym-wide, but waiver/discount still apply **only** when a member buys Monthly.
 
 ```http
-POST /api/v1/admin/plans/{plan_id}/offers/
+POST /api/v1/admin/plans/11111111-1111-1111-1111-111111111111/offers/
+Authorization: Bearer <staff_access_token>
 Content-Type: application/json
 
 {
@@ -44,7 +150,132 @@ Content-Type: application/json
   "starts_on": "2026-11-01",
   "ends_on": "2026-12-31",
   "waive_admission": true,
+  "extra_discount_type": "percent",
+  "extra_discount_value": 10,
   "max_redemptions": 50,
-  "limit_scope": "gym"
+  "limit_scope": "gym",
+  "is_active": true
 }
 ```
+
+```json
+{
+  "id": "22222222-2222-2222-2222-222222222222",
+  "plan_id": "11111111-1111-1111-1111-111111111111",
+  "name": "Opening — free admission",
+  "starts_on": "2026-11-01",
+  "ends_on": "2026-12-31",
+  "waive_admission": true,
+  "extra_discount_type": "percent",
+  "extra_discount_value": 10,
+  "max_redemptions": 50,
+  "limit_scope": "gym",
+  "is_active": true,
+  "redeemed_count": 0,
+  "remaining": 50,
+  "admission_waived": true
+}
+```
+
+**Resulting catalog behavior**
+
+| Plan | Has this offer row? | First-pay waiver / 10%? | Seat burn |
+|---|---|---|---|
+| Monthly (`…1111`) | yes | yes (while seats remain) | gym-wide first joins reduce `remaining` |
+| Quarterly | no | no (full admission) | a Quarterly first join still reduces Monthly offer `remaining` when scope is `gym` |
+| Yearly | no | no | same as Quarterly |
+
+### Sample — same seat limit, `limit_scope=offer`
+
+Same body with `"limit_scope": "offer"` (or omit; default). Only paid first joins
+that settle against **this** `offer_id` reduce `remaining`. A first join on
+another plan never burns these seats.
+
+### Sample — patch / deactivate offer
+
+```http
+PATCH /api/v1/admin/plans/11111111-1111-1111-1111-111111111111/offers/22222222-2222-2222-2222-222222222222/
+Authorization: Bearer <staff_access_token>
+Content-Type: application/json
+
+{ "is_active": false }
+```
+
+```json
+{
+  "id": "22222222-2222-2222-2222-222222222222",
+  "plan_id": "11111111-1111-1111-1111-111111111111",
+  "name": "Opening — free admission",
+  "starts_on": "2026-11-01",
+  "ends_on": "2026-12-31",
+  "waive_admission": true,
+  "extra_discount_type": "percent",
+  "extra_discount_value": 10,
+  "max_redemptions": 50,
+  "limit_scope": "gym",
+  "is_active": false,
+  "redeemed_count": 0,
+  "remaining": 50,
+  "admission_waived": false
+}
+```
+
+`DELETE …/offers/{offer_id}/` → **204** empty body.
+
+## Client fan-out: “Apply to other plans” (not an API field)
+
+There is **no** backend flag or endpoint for “apply to other plans.” Admin UIs
+(e.g. GYMP-mobile offer form toggle) that need the same deal on every duration
+must call `POST /api/v1/admin/plans/{id}/offers/` **once per plan**, copying the
+same writable fields (`name`, dates, waive, extra discount, `max_redemptions`,
+`limit_scope`, `is_active`). Each plan gets its own offer row and `id`.
+
+This is independent of `limit_scope`:
+
+| UI toggle | API calls | Pricing on other plans | Seats |
+|---|---|---|---|
+| Apply **off** + `limit_scope=gym` | 1 POST on current plan | other plans unchanged | gym-wide count for that one offer |
+| Apply **on** + `limit_scope=gym` | N POSTs (one per plan) | every plan shows the deal | each row’s `remaining` uses gym-wide first-join counting |
+| Apply **on** + `limit_scope=offer` | N POSTs | every plan shows the deal | **independent** seat pools per offer row |
+
+### Sample — apply on (three plans)
+
+Staff creates the opening deal on Monthly, Quarterly, and Yearly. Same JSON body
+each time; only the path `{id}` changes:
+
+```http
+POST /api/v1/admin/plans/11111111-1111-1111-1111-111111111111/offers/
+POST /api/v1/admin/plans/33333333-3333-3333-3333-333333333333/offers/
+POST /api/v1/admin/plans/44444444-4444-4444-4444-444444444444/offers/
+Content-Type: application/json
+
+{
+  "name": "Opening — free admission",
+  "starts_on": "2026-11-01",
+  "ends_on": "2026-12-31",
+  "waive_admission": true,
+  "extra_discount_type": "percent",
+  "extra_discount_value": 10,
+  "max_redemptions": 50,
+  "limit_scope": "gym",
+  "is_active": true
+}
+```
+
+Each response is a distinct offer (`id` + `plan_id` differ). Calls are sequential
+and not transactional: if a later plan returns **409** (overlapping active
+offer), earlier creates already persist — fix or deactivate the conflicting
+offer, then retry that plan.
+
+Amount-style `extra_discount_value` must fit each plan’s period coverage; clients
+that fan out should validate against the **smallest** period among targets
+before posting.
+
+## Errors
+
+| Status | When |
+|---|---|
+| `400` | Validation (discount bounds, `max_redemptions` &lt; 1, `catalog_id` on create, bad dates) |
+| `401` / `403` | Missing token or `plans.*` permission |
+| `404` | Unknown plan / offer id |
+| `409` | Duplicate `duration_months`; overlapping active offer on the same plan; delete blocked by history |

@@ -69,7 +69,7 @@ core/             # shared API helpers, middleware, permissions
 
 ## Auth and providers
 
-- Members: phone OTP (sms.net.bd), or Firebase Google when `FIREBASE_CREDENTIALS_FILE` is set (otherwise Google sign-in is hidden); Bearer HS256 access JWT +
+- Members: phone OTP (sms.net.bd), or Firebase Google when `FIREBASE_CREDENTIALS_JSON` or `FIREBASE_CREDENTIALS_FILE` is set (otherwise Google sign-in is hidden); Bearer HS256 access JWT +
   opaque refresh rotation.
 - Staff: TOTP MFA; browser operator console uses Django sessions when provisioned
   and allows CRUD on registered models (secrets stay off forms).
@@ -107,19 +107,29 @@ core/             # shared API helpers, middleware, permissions
   `membership_expired` (not `fingerprint_ready` / `membership_activated`).
   Cash request create notifies staff with `cash_requests.view`
   (`notify_staff_cash_request`: inbox `code=cash_request` + FCM). Accept /
-  reject / cancel marks those staff rows read. FloorCue: member song →
+  reject / cancel marks those staff rows read. Accept / reject also fan out
+  peer staff rows (`cash_request_accepted` / `cash_request_staff_rejected`:
+  actor gets “You accepted/rejected…”, peers get “{admin} accepted/rejected…”)
+  + FCM. Backfill missing pending inbox rows with
+  `python manage.py backfill_cash_request_notifications` (`--dry-run` ok).
+  FloorCue: member song →
   `pending_approval` notifies staff with `music.view`
   (`notify_staff_music_request`: inbox `code=music_request` + FCM;
   `type=music_request`, `music_queue_item_id` — no `member_id` in FCM data).
-  Staff approve / reject-pending marks those rows read and notifies the
-  member (`music_request_approved` / `music_request_rejected`, push only;
-  self-withdraw marks read only). Member opt-out:
+  Staff approve / reject-pending marks those rows read, notifies the
+  member (`music_request_approved` / `music_request_rejected`, push only),
+  and fans out peer staff (`music_request_staff_approved` /
+  `music_request_staff_rejected`); self-withdraw marks read only. Member opt-out:
   `push_enabled` / `sms_enabled` on `MemberProfile`. SMS via
   `accounts.providers.send_sms_message` (sms.net.bd; needs
   `SMS_NET_BD_API_KEY`). OTP uses `send_sms` only — `OTP_DEV_BYPASS` skips
   OTP texts, never notification/announcement SMS. System SMS bodies are fixed
-  English plain text. FCM uses `FIREBASE_CREDENTIALS_FILE` (same project as
-  Google auth). Android payloads set
+  English plain text (amounts comma-formatted). FCM tray copy follows
+  `User.preferred_language` (`en`|`bn`, default `bn`; set via optional
+  `language` on `POST …/devices/fcm/`); amounts use Indian commas + locale
+  digits. FCM uses `FIREBASE_CREDENTIALS_JSON` or
+  `FIREBASE_CREDENTIALS_FILE` (same project as Google auth; Infisical/prod
+  prefers the JSON secret). Android payloads set
   `AndroidNotification.channel_id=pure_fitness_push` (must match the mobile
   app channel). iOS needs an APNs auth key on the Firebase iOS app whose
   bundle id matches the shipping app. Invalid/unregistered tokens are
@@ -150,7 +160,7 @@ core/             # shared API helpers, middleware, permissions
 - Vault (encrypted templates, devices, sync state) lives in **this** database.
 - Admin APIs may call the standalone bridge when configured; otherwise return a
   clear unavailable response — never fail process startup.
-- Device user id on the scanner = the paid serial `member_id` (9-character zero-padded numeric ID, e.g. `000000001`; `PG-` is UI-only decoration). Signup stores a temporary id `PFT-000001` until the first successful online or cash payment assigns that serial.
+- Display `member_id`: signup stores temporary `PFT-0001` until the first successful online or cash payment assigns `PF-0001`. Scanner keypad id is separate digits-only `device_keypad_id` (e.g. `PF-0003` → `3`).
 - Control-center HTML UI lives only on `zkteco-bridge`, not here.
 - Interactive enroll (`POST …/members|staff/{id}/fingerprint/enroll/` with
   `finger_id`) blocks on the bridge (~120s client timeout) while the person

@@ -22,18 +22,20 @@ Resource fields: `id`, `kind` (`membership` \| `payment` \| `attendance` \| `gen
 
 | Method | Path | Body |
 |---|---|---|
-| `POST` | `/api/v1/member/devices/fcm/` | `{ token, platform: ios\|android }` |
+| `POST` | `/api/v1/member/devices/fcm/` | `{ token, platform: ios\|android, language?: en\|bn }` |
 | `DELETE` | `/api/v1/member/devices/fcm/` | `{ token }` |
 
 Members **and staff** register on this path (same Firebase project). Staff tokens receive operational pushes (e.g. new cash payment request). Invalid / unregistered tokens are dropped on send; APNs credential or sender-id misconfig must **not** delete tokens. iOS requires an APNs auth key on the matching Firebase iOS app bundle id. Android FCM uses channel `pure_fitness_push` (high importance); the mobile app creates that channel and shows local notifications while foregrounded.
 
-System FCM title/body are fixed **Bangla** plain text (tray copy; no member locale on the API). System SMS is always **English**. In-app feed still stores ARB `title_key` / `body_key` for client localization. Announcement pushes use staff free-text as-is.
+Optional `language` (`en` \| `bn`) updates `User.preferred_language` (default **`bn`**). The mobile app sends the current `LocaleCubit` language on register and again when the user toggles language.
+
+System FCM title/body follow **`preferred_language`** (Bangla or English tray copy; amounts use Indian comma grouping and locale digits, e.g. `৳1,50,000` / `৳১,৫০,০০০`). Missing/invalid language → `bn`. System SMS wording stays **English** (amounts still comma-formatted in EN). In-app feed still stores ARB `title_key` / `body_key` for client localization. Announcement pushes use staff free-text as-is.
 
 Member opt-out: `MemberProfile.push_enabled` (default true). SMS opt-out: `MemberProfile.sms_enabled` (default true).
 
-**Staff cash-request notify:** when a member creates `POST …/cash-requests/`, after commit the API creates a `MemberNotification` (`code=cash_request`, kind `payment`) for each active staff with `cash_requests.view` (super included) and FCM-pushes those users’ registered devices (`type=cash_request`, `member_id`, `cash_request_id`, `amount_taka`). Tap opens admin member detail. Accept / reject / cancel marks matching staff inbox rows (`related_object_id` = request id) as read. A later re-request creates a new unread row.
+**Staff cash-request notify:** when a member creates `POST …/cash-requests/`, after commit the API creates a `MemberNotification` (`code=cash_request`, kind `payment`) for each active staff with `cash_requests.view` (super included) and FCM-pushes those users’ registered devices (`type=cash_request`, `member_id`, `cash_request_id`, `amount_taka`). Tap opens admin member detail. Accept / reject / cancel marks matching staff inbox rows (`related_object_id` = request id) as read. Accept / reject also create peer staff resolution rows (`cash_request_accepted` / `cash_request_staff_rejected`) with actor vs peer copy + FCM. Ops can backfill missing pending inbox rows: `python manage.py backfill_cash_request_notifications [--dry-run]`. A later re-request creates a new unread row. Unpaid members still at `membership_status=none` (no cash request) do **not** get staff notifications.
 
-**Staff FloorCue music-request notify:** when a member `POST …/music/queue/` lands in `pending_approval`, after commit the API creates a `MemberNotification` (`code=music_request`, kind `general`) for each active staff with `music.view` and FCM-pushes (`type=music_request`, `music_queue_item_id` — **no** `member_id` in FCM data so taps open FloorCue, not member detail). Staff approve (`POST …/approve/`) or reject pending (`DELETE …/queue/{id}/`) marks those staff rows read and notifies the requesting member (`music_request_approved` / `music_request_rejected`, push only). Member self-withdraw of a pending item marks staff rows read without a member push. Auto-queue when `require_approval=false` (or staff add) does not fan out.
+**Staff FloorCue music-request notify:** when a member `POST …/music/queue/` lands in `pending_approval`, after commit the API creates a `MemberNotification` (`code=music_request`, kind `general`) for each active staff with `music.view` and FCM-pushes (`type=music_request`, `music_queue_item_id` — **no** `member_id` in FCM data so taps open FloorCue, not member detail). Staff approve (`POST …/approve/`) or reject pending (`DELETE …/queue/{id}/`) marks those staff rows read, notifies the requesting member (`music_request_approved` / `music_request_rejected`, push only), and fans out peer staff (`music_request_staff_approved` / `music_request_staff_rejected`). Member self-withdraw of a pending item marks staff rows read without a member or peer push. Auto-queue when `require_approval=false` (or staff add) does not fan out.
 
 ## SMS delivery
 
@@ -47,19 +49,47 @@ System SMS bodies are fixed **English** plain text (no member locale on the API)
 |---|---|---|---|
 | `payment_received` | Online settle / cash accept / receive cash | yes | **yes** |
 | `membership_activated` | First payment only | no | no |
-| `cash_request_rejected` | Staff rejects cash request | yes | **yes** |
+| `cash_request_rejected` | Staff rejects cash request (member) | yes | **yes** |
+| `cash_request_accepted` | Staff accepts cash request (staff peer fan-out) | yes | no |
+| `cash_request_staff_rejected` | Staff rejects cash request (staff peer fan-out) | yes | no |
 | `music_request` | Member song → `pending_approval` (staff inbox) | yes | no |
-| `music_request_approved` | Staff approves pending FloorCue song | yes | no |
-| `music_request_rejected` | Staff rejects pending FloorCue song | yes | no |
+| `music_request_approved` | Staff approves pending FloorCue song (member) | yes | no |
+| `music_request_rejected` | Staff rejects pending FloorCue song (member) | yes | no |
+| `music_request_staff_approved` | Staff approves FloorCue (staff peer fan-out) | yes | no |
+| `music_request_staff_rejected` | Staff rejects FloorCue (staff peer fan-out) | yes | no |
 | `fingerprint_ready` | Enroll/pull or manual status → ready | yes | no |
 | `membership_expiring` | Cron 7d and 1d before expiry | yes | **yes** |
-| `membership_expired` | Cron day after expiry | yes | **yes** |
+| `membership_expired` | Cron when past `expires_on` (flip + catch-up) | yes | **yes** |
 
-Run expiry batch: `python manage.py notify_membership_expiry` (daily cron, Asia/Dhaka).
-Flips **all** still-`active` members with `expires_on < today` (catch-up, not
-only yesterday) and enqueues scanner `revoke_access` (soft-delete; vault kept).
-Follow with `python manage.py reconcile_device_access` for drift (failed jobs,
-past-due lag, missing restores).
+### Membership expiry cron (host, Asia/Dhaka)
+
+No in-process scheduler. Ops must run the daily chain on the host (or
+equivalent):
+
+```bash
+make cron-expiry
+# same as: make notify-expiry && make reconcile-access
+# or: python manage.py notify_membership_expiry
+#     python manage.py reconcile_device_access
+```
+
+Example crontab (~06:00 Asia/Dhaka wall clock; set `CRON_TZ` or run on a
+Dhaka-local host):
+
+```cron
+CRON_TZ=Asia/Dhaka
+0 6 * * * cd /path/to/GYMP-backend && make cron-expiry >> /var/log/gymp-expiry.log 2>&1
+```
+
+`notify_membership_expiry` creates 7d/1d `membership_expiring` rows, flips
+**all** still-`active` members with `expires_on < today` to `expired`, creates
+`membership_expired`, and enqueues scanner `revoke_access` (soft-delete; vault
+kept). Then `reconcile_device_access` repairs drift (failed jobs, past-due lag,
+missing restores).
+
+**Push delivery deps:** `FIREBASE_CREDENTIALS_JSON` or `FIREBASE_CREDENTIALS_FILE`,
+registered FCM device tokens, and member `push_enabled` (SMS also needs
+`SMS_NET_BD_API_KEY` + `sms_enabled`).
 
 ## Admin ops alerts (cron)
 
