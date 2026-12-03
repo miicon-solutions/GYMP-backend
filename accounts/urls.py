@@ -148,6 +148,17 @@ urlpatterns = [
             handler=lambda r, d: services.link_google_phone(d),
             request=s.GoogleLinkInput,
             tags=["auth"],
+            examples=[
+                OpenApiExample(
+                    "Link Google after phone OTP",
+                    value={
+                        "otp_session_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                        "code": "000000",
+                        "google_session_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                    },
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -175,6 +186,16 @@ urlpatterns = [
             handler=lambda r, d: services.mfa_action(d, "setup"),
             request=s.SetupInput,
             tags=["auth"],
+            examples=[
+                OpenApiExample(
+                    "Staff MFA setup",
+                    value={
+                        "phone_e164": "+8801700000000",
+                        "setup_token": "<one-time-setup-token>",
+                    },
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -185,6 +206,17 @@ urlpatterns = [
             handler=lambda r, d: services.mfa_action(d, "confirm"),
             request=s.ConfirmInput,
             tags=["auth"],
+            examples=[
+                OpenApiExample(
+                    "Staff MFA confirm",
+                    value={
+                        "phone_e164": "+8801700000000",
+                        "setup_token": "<one-time-setup-token>",
+                        "totp_code": "123456",
+                    },
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -196,6 +228,18 @@ urlpatterns = [
             request=s.RegisterInput,
             status=201,
             tags=["auth"],
+            examples=[
+                OpenApiExample(
+                    "Register with email",
+                    value={
+                        "email": "member@example.com",
+                        "password": "secret12",
+                        "full_name": "Test Member",
+                        "phone_e164": "+8801712345678",
+                    },
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -206,6 +250,13 @@ urlpatterns = [
             handler=lambda r, d: services.login_user(d),
             request=s.LoginInput,
             tags=["auth"],
+            examples=[
+                OpenApiExample(
+                    "Login with email",
+                    value={"email": "member@example.com", "password": "secret12"},
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(

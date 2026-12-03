@@ -1,6 +1,6 @@
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiExample, extend_schema, extend_schema_view
 from rest_framework import filters, generics, status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
@@ -21,7 +21,92 @@ from nutrition.serializers import (
     RecipeDetailSerializer,
 )
 
+_UUID = "3fa85f64-5717-4562-b3fc-2c963f66afa6"
 
+_MEAL_LOG_EXAMPLE = OpenApiExample(
+    "Log lunch from recipe",
+    value={
+        "meal_slot": "lunch",
+        "recipe_id": _UUID,
+        "selected_variation_id": _UUID,
+        "status": "consumed",
+        "logged_at": "2026-12-03T13:15:00Z",
+    },
+    request_only=True,
+)
+
+_HYDRATION_QUICK_ADD_EXAMPLE = OpenApiExample(
+    "Quick-add 250ml water",
+    value={"amount_ml": 250},
+    request_only=True,
+)
+
+_CUSTOM_SYNTHESIZER_EXAMPLE = OpenApiExample(
+    "Save custom chicken bowl",
+    value={
+        "title": "Grilled chicken rice bowl",
+        "ingredients": [
+            {"name": "Chicken breast", "amount": "150g"},
+            {"name": "Cooked rice", "amount": "200g"},
+            {"name": "Broccoli", "amount": "100g"},
+        ],
+        "instructions": ["Grill chicken", "Steam broccoli", "Assemble bowl"],
+        "tags": ["high-protein", "lunch"],
+        "calories": 520,
+        "protein_g": 48,
+        "carbs_g": 55,
+        "fat_g": 12,
+        "prep_time_minutes": 10,
+        "cook_time_minutes": 20,
+        "log_as_meal_today": True,
+        "meal_slot": "lunch",
+    },
+    request_only=True,
+)
+
+_RECIPE_EXAMPLE = OpenApiExample(
+    "Create custom recipe",
+    value={
+        "title": "Overnight oats",
+        "base_prep_time_minutes": 5,
+        "base_cook_time_minutes": 0,
+        "ingredients_json": [
+            {"name": "Rolled oats", "amount": "80g"},
+            {"name": "Milk", "amount": "200ml"},
+        ],
+        "instructions": "Mix and refrigerate overnight.",
+        "tags": ["breakfast", "easy"],
+        "base_calories": 420,
+        "base_protein_g": 18,
+        "base_carbs_g": 62,
+        "base_fat_g": 12,
+    },
+    request_only=True,
+)
+
+_MEAL_LOG_UPDATE_EXAMPLE = OpenApiExample(
+    "Update meal log",
+    value={
+        "meal_slot": "dinner",
+        "custom_name": "Homemade dal",
+        "calories": "450.00",
+        "protein_g": "22.00",
+        "carbs_g": "55.00",
+        "fat_g": "12.00",
+        "status": "consumed",
+        "logged_at": "2026-12-03T20:00:00Z",
+    },
+    request_only=True,
+)
+
+
+@extend_schema_view(
+    post=extend_schema(
+        request=RecipeDetailSerializer,
+        responses={201: RecipeDetailSerializer},
+        examples=[_RECIPE_EXAMPLE],
+    ),
+)
 class RecipeListView(generics.ListCreateAPIView):
     """List predefined and user-created custom recipes. Staff can add new system or custom recipes."""
 
@@ -54,6 +139,18 @@ class RecipeListView(generics.ListCreateAPIView):
             )
 
 
+@extend_schema_view(
+    put=extend_schema(
+        request=RecipeDetailSerializer,
+        responses=RecipeDetailSerializer,
+        examples=[_RECIPE_EXAMPLE],
+    ),
+    patch=extend_schema(
+        request=RecipeDetailSerializer,
+        responses=RecipeDetailSerializer,
+        examples=[_RECIPE_EXAMPLE],
+    ),
+)
 class RecipeDetailView(generics.RetrieveUpdateDestroyAPIView):
     """Retrieve, edit, or delete full recipe details. Staff can manage all recipes."""
 
@@ -79,6 +176,13 @@ class RecipeDetailView(generics.RetrieveUpdateDestroyAPIView):
         instance.delete()
 
 
+@extend_schema_view(
+    post=extend_schema(
+        request=MealLogInputSerializer,
+        responses={201: MealLogSerializer},
+        examples=[_MEAL_LOG_EXAMPLE],
+    ),
+)
 class MealLogListView(generics.ListCreateAPIView):
     """List or log meal entries. Staff can view all members' meal logs and log meals for members."""
 
@@ -119,6 +223,18 @@ class MealLogListView(generics.ListCreateAPIView):
         serializer.instance = services.log_meal(target_user, serializer.validated_data)
 
 
+@extend_schema_view(
+    put=extend_schema(
+        request=MealLogUpdateSerializer,
+        responses=MealLogSerializer,
+        examples=[_MEAL_LOG_UPDATE_EXAMPLE],
+    ),
+    patch=extend_schema(
+        request=MealLogUpdateSerializer,
+        responses=MealLogSerializer,
+        examples=[_MEAL_LOG_UPDATE_EXAMPLE],
+    ),
+)
 class MealLogDetailView(generics.RetrieveUpdateDestroyAPIView):
     """Retrieve, update, or delete a specific meal log. Staff can manage any meal log."""
 
@@ -167,7 +283,11 @@ class TodayMealLogsView(generics.GenericAPIView):
         summary = services.today_nutrition(target_user)
         return Response(DailyNutritionSummarySerializer(summary).data)
 
-    @extend_schema(request=MealLogInputSerializer, responses={201: MealLogSerializer})
+    @extend_schema(
+        request=MealLogInputSerializer,
+        responses={201: MealLogSerializer},
+        examples=[_MEAL_LOG_EXAMPLE],
+    )
     def post(self, request):
         target_user = request.user
         if request.user.role == "admin" and request.data.get("user_id"):
@@ -218,7 +338,11 @@ class QuickAddHydrationView(generics.GenericAPIView):
     permission_classes = [IsAuthenticated]
     serializer_class = HydrationQuickAddInput
 
-    @extend_schema(request=HydrationQuickAddInput, responses={201: HydrationSummarySerializer})
+    @extend_schema(
+        request=HydrationQuickAddInput,
+        responses={201: HydrationSummarySerializer},
+        examples=[_HYDRATION_QUICK_ADD_EXAMPLE],
+    )
     def post(self, request):
         target_user = request.user
         if request.user.role == "admin" and request.data.get("user_id"):
@@ -229,12 +353,6 @@ class QuickAddHydrationView(generics.GenericAPIView):
         serializer.is_valid(raise_exception=True)
         summary = services.quick_add_hydration(target_user, serializer.validated_data["amount_ml"])
         return Response(HydrationSummarySerializer(summary).data, status=status.HTTP_201_CREATED)
-        serializer = HydrationQuickAddInput(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        updated = services.quick_add_hydration(
-            request.user, amount_ml=serializer.validated_data["amount_ml"]
-        )
-        return Response(HydrationSummarySerializer(updated).data, status=status.HTTP_201_CREATED)
 
 
 class CustomSynthesizerView(generics.GenericAPIView):
@@ -243,7 +361,11 @@ class CustomSynthesizerView(generics.GenericAPIView):
     permission_classes = [IsAuthenticated]
     serializer_class = CustomSynthesizerInputSerializer
 
-    @extend_schema(request=CustomSynthesizerInputSerializer, responses={201: RecipeDetailSerializer})
+    @extend_schema(
+        request=CustomSynthesizerInputSerializer,
+        responses={201: RecipeDetailSerializer},
+        examples=[_CUSTOM_SYNTHESIZER_EXAMPLE],
+    )
     def post(self, request):
         serializer = CustomSynthesizerInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

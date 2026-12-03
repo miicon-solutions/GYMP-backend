@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: GYMP API
-  version: 1.0.10
+  version: 1.0.11
   description: GYMP membership platform API. Use feature packs at `/docs/features/{feature}/`
     or filtered OpenAPI at `/openapi/v1/{feature}.yaml` to wire one feature at a time.
 paths:
@@ -192,6 +192,15 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Cost'
+            examples:
+              CreateRentCost:
+                value:
+                  title: November rent
+                  category: rent
+                  amount_taka: 45000
+                  date: '2026-11-01'
+                  note: Ground floor lease
+                summary: Create rent cost
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/Cost'
@@ -208,6 +217,20 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Cost'
+              examples:
+                CostCreated:
+                  value:
+                    id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                    title: November rent
+                    category: rent
+                    amount_taka: 45000
+                    date: '2026-11-01'
+                    note: Ground floor lease
+                    is_archived: false
+                    created_by: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                    created_at: '2026-11-01T10:00:00+06:00'
+                    updated_at: '2026-11-01T10:00:00+06:00'
+                  summary: Cost created
           description: ''
   /api/v1/admin/costs/{id}/:
     patch:
@@ -226,6 +249,15 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchedCost'
+            examples:
+              UpdateCostAmount:
+                value:
+                  title: November rent
+                  category: rent
+                  amount_taka: 48000
+                  date: '2026-11-01'
+                  note: Adjusted for VAT
+                summary: Update cost amount
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/PatchedCost'
@@ -241,6 +273,20 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Cost'
+              examples:
+                CostUpdated:
+                  value:
+                    id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                    title: November rent
+                    category: rent
+                    amount_taka: 48000
+                    date: '2026-11-01'
+                    note: Adjusted for VAT
+                    is_archived: false
+                    created_by: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                    created_at: '2026-11-01T10:00:00+06:00'
+                    updated_at: '2026-11-02T09:15:00+06:00'
+                  summary: Cost updated
           description: ''
     delete:
       operationId: api_v1_admin_costs_destroy
@@ -307,6 +353,11 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/DeviceControllerInput'
+            examples:
+              AddDeviceController:
+                value:
+                  staff_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                summary: Add device controller
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/DeviceControllerInput'
@@ -323,6 +374,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DeviceControllerOutput'
+              examples:
+                DeviceControllerAdded:
+                  value:
+                    id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                    short_id: ST-0001
+                    name: Karim Ahmed
+                    is_active: true
+                    fingerprint_status: ready
+                    device_admin: true
+                  summary: Device controller added
           description: ''
   /api/v1/admin/device/controllers/{staff_id}/:
     delete:
@@ -440,6 +501,12 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Holiday'
+            examples:
+              CreateHoliday:
+                value:
+                  date: '2026-12-16'
+                  name: Victory Day
+                summary: Create holiday
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/Holiday'
@@ -456,6 +523,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Holiday'
+              examples:
+                HolidayCreated:
+                  value:
+                    id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                    date: '2026-12-16'
+                    name: Victory Day
+                  summary: Holiday created
           description: ''
   /api/v1/admin/gym-hours/holidays/{id}/:
     patch:
@@ -474,6 +548,12 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchedHoliday'
+            examples:
+              RenameHoliday:
+                value:
+                  date: '2026-12-16'
+                  name: Victory Day (closed)
+                summary: Rename holiday
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/PatchedHoliday'
@@ -489,6 +569,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Holiday'
+              examples:
+                HolidayUpdated:
+                  value:
+                    id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                    date: '2026-12-16'
+                    name: Victory Day (closed)
+                  summary: Holiday updated
           description: ''
     delete:
       operationId: api_v1_admin_gym_hours_holidays_destroy
@@ -517,6 +604,15 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/WeekInput'
+            examples:
+              UpdateWeekHours:
+                value:
+                  week:
+                  - weekday: 1
+                    is_open: true
+                    open_time: 06:00
+                    close_time: '23:00'
+                summary: Update week hours
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/WeekInput'
@@ -667,6 +763,11 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PlanInput'
+            examples:
+              ReceiveCash:
+                value:
+                  plan_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                summary: Receive cash
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/PlanInput'
@@ -773,6 +874,11 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/FingerprintInput'
+            examples:
+              SetFingerprintStatus:
+                value:
+                  fingerprint_status: ready
+                summary: Set fingerprint status
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/FingerprintInput'
@@ -807,6 +913,11 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/EnrollInteractiveInput'
+            examples:
+              InteractiveEnroll:
+                value:
+                  finger_id: 0
+                summary: Interactive enroll
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/EnrollInteractiveInput'
@@ -934,6 +1045,11 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/VerifyInput'
+            examples:
+              LinkMemberPhone:
+                value:
+                  phone_proof_token: <phone-proof-token>
+                summary: Link member phone
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/VerifyInput'
@@ -1000,6 +1116,24 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AdminAnnouncementInput'
+            examples:
+              AnnounceToOneMember:
+                value:
+                  scope: member
+                  member_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                  title: Payment reminder
+                  body: Your membership renews in 3 days.
+                  send_push: true
+                  send_sms: false
+                summary: Announce to one member
+              AnnounceToActiveMembers:
+                value:
+                  scope: active
+                  title: Holiday hours
+                  body: The gym is closed on Victory Day.
+                  send_push: true
+                  send_sms: true
+                summary: Announce to active members
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/AdminAnnouncementInput'
@@ -1016,6 +1150,34 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AdminAnnouncementCreateOutput'
+              examples:
+                AnnouncementSent:
+                  value:
+                    id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                    title: Holiday hours
+                    body: The gym is closed on Victory Day.
+                    scope: active
+                    member_id: null
+                    recipient_count: 42
+                    send_push_requested: true
+                    send_sms_requested: true
+                    created_at: '2026-12-01T09:00:00+06:00'
+                    created_by:
+                      id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                      name: Karim Ahmed
+                      short_id: ST-0001
+                    created: 42
+                    push_requested: true
+                    push_sent: 40
+                    push_failed: 0
+                    push_skipped_no_device: 2
+                    push_skipped_disabled: 0
+                    sms_requested: true
+                    sms_sent: 38
+                    sms_failed: 1
+                    sms_skipped_disabled: 0
+                    sms_skipped_no_phone: 3
+                  summary: Announcement sent
           description: ''
   /api/v1/admin/notifications/{id}/:
     get:
@@ -1055,6 +1217,12 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchedAdminAnnouncementUpdateInput'
+            examples:
+              UpdateAnnouncementCopy:
+                value:
+                  title: Holiday hours (updated)
+                  body: The gym is closed on Victory Day — see you the 17th.
+                summary: Update announcement copy
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/PatchedAdminAnnouncementUpdateInput'
@@ -1070,6 +1238,23 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AdminAnnouncement'
+              examples:
+                AnnouncementUpdated:
+                  value:
+                    id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                    title: Holiday hours (updated)
+                    body: The gym is closed on Victory Day — see you the 17th.
+                    scope: active
+                    member_id: null
+                    recipient_count: 42
+                    send_push_requested: true
+                    send_sms_requested: true
+                    created_at: '2026-12-01T09:00:00+06:00'
+                    created_by:
+                      id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                      name: Karim Ahmed
+                      short_id: ST-0001
+                  summary: Announcement updated
           description: ''
     delete:
       operationId: api_v1_admin_notifications_destroy
@@ -1109,6 +1294,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AdminAnnouncementResendOutput'
+              examples:
+                PushResent:
+                  value:
+                    push_sent: 40
+                    push_failed: 0
+                    push_skipped_no_device: 2
+                    push_skipped_disabled: 0
+                  summary: Push resent
           description: ''
   /api/v1/admin/notifications/{id}/resend-sms/:
     post:
@@ -1131,6 +1324,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AdminAnnouncementResendSmsOutput'
+              examples:
+                SMSResent:
+                  value:
+                    sms_sent: 38
+                    sms_failed: 1
+                    sms_skipped_disabled: 0
+                    sms_skipped_no_phone: 3
+                  summary: SMS resent
           description: ''
   /api/v1/admin/ops-alerts/settings/:
     get:
@@ -1158,6 +1359,14 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/OpsAlertSettingsUpdateInput'
+            examples:
+              UpdateOpsAlertSettings:
+                value:
+                  enrollment_live_enabled: true
+                  daily_digest_enabled: true
+                  recipient_ids:
+                  - 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                summary: Update ops alert settings
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/OpsAlertSettingsUpdateInput'
@@ -1173,6 +1382,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OpsAlertSettings'
+              examples:
+                OpsAlertSettingsSaved:
+                  value:
+                    enrollment_live_enabled: true
+                    daily_digest_enabled: true
+                    recipients:
+                    - id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                      name: Karim Ahmed
+                      short_id: ST-0001
+                      phone: '+8801712345678'
+                  summary: Ops alert settings saved
           description: ''
   /api/v1/admin/plans/:
     get:
@@ -1250,6 +1470,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Plan'
+              examples:
+                QuarterlyPlanCreated:
+                  value:
+                    id: a1b2c3d4-e5f6-7890-abcd-ef1234567890
+                    name: Quarterly
+                    catalog_id: null
+                    monthly_rate_taka: 1500
+                    admission_fee_taka: 1000
+                    duration_months: 3
+                    discount_type: amount
+                    discount_value: 500
+                    is_active: true
+                    renewal_taka: 4500
+                    period_coverage_taka: 4500
+                    standing_discount_taka: 500
+                    offer_discount_taka: 0
+                    effective_renewal_taka: 4000
+                    effective_first_payment_taka: 5000
+                    first_payment_taka: 5000
+                    admission_waived: false
+                    active_offer: null
+                  summary: Quarterly plan created
           description: ''
   /api/v1/admin/plans/{id}/:
     patch:
@@ -1268,6 +1510,11 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchedPlan'
+            examples:
+              DeactivatePlan:
+                value:
+                  is_active: false
+                summary: Deactivate plan
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/PatchedPlan'
@@ -1283,6 +1530,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Plan'
+              examples:
+                PlanUpdated:
+                  value:
+                    id: a1b2c3d4-e5f6-7890-abcd-ef1234567890
+                    name: Quarterly
+                    catalog_id: null
+                    monthly_rate_taka: 1500
+                    admission_fee_taka: 1000
+                    duration_months: 3
+                    discount_type: amount
+                    discount_value: 500
+                    is_active: false
+                    renewal_taka: 4500
+                    period_coverage_taka: 4500
+                    standing_discount_taka: 500
+                    offer_discount_taka: 0
+                    effective_renewal_taka: 4000
+                    effective_first_payment_taka: 5000
+                    first_payment_taka: 5000
+                    admission_waived: false
+                    active_offer: null
+                  summary: Plan updated
           description: ''
     delete:
       operationId: api_v1_admin_plans_destroy
@@ -1381,8 +1650,8 @@ paths:
                   is_active: true
                 summary: Creates an offer on THIS plan only. limit_scope=gym shares
                   first-N seats gym-wide; it does not copy pricing to other plans.
-                  To put the same deal on every duration, POST once per plan (client
-                  fan-out).
+                  Use POST …/offers/replicate/ to apply the same deal to other durations
+                  in one transaction.
               LimitedOffer(per-offerSeats):
                 value:
                   name: Plan-only opening
@@ -1410,10 +1679,30 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Offer'
+              examples:
+                OfferCreated:
+                  value:
+                    id: 22222222-2222-2222-2222-222222222222
+                    plan_id: 11111111-1111-1111-1111-111111111111
+                    name: Opening — free admission
+                    starts_on: '2026-11-01'
+                    ends_on: '2026-12-31'
+                    waive_admission: true
+                    extra_discount_type: percent
+                    extra_discount_value: 10
+                    max_redemptions: 50
+                    limit_scope: gym
+                    is_active: true
+                    redeemed_count: 0
+                    remaining: 50
+                    admission_waived: true
+                  summary: Offer created
           description: ''
   /api/v1/admin/plans/{id}/offers/{offer_id}/:
     patch:
       operationId: api_v1_admin_plans_offers_partial_update
+      description: Update one offer on this plan. Partial bodies are allowed. To apply
+        the same fields to other durations, use POST …/offers/replicate/ with offer_id.
       parameters:
       - in: path
         name: id
@@ -1433,13 +1722,31 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PatchedOffer'
+              $ref: '#/components/schemas/PatchedOfferInput'
+            examples:
+              UpdateOpeningOffer:
+                value:
+                  name: Opening Offer
+                  starts_on: '2026-12-03'
+                  ends_on: '2026-12-20'
+                  waive_admission: true
+                  extra_discount_type: none
+                  extra_discount_value: 0
+                  max_redemptions: 20
+                  limit_scope: gym
+                  is_active: true
+                summary: Full field update on a single plan's offer. Multi-plan apply
+                  uses replicate.
+              DeactivateOffer:
+                value:
+                  is_active: false
+                summary: Deactivate offer
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/PatchedOffer'
+              $ref: '#/components/schemas/PatchedOfferInput'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/PatchedOffer'
+              $ref: '#/components/schemas/PatchedOfferInput'
       security:
       - bearerAuth: []
       - jwtAuth: []
@@ -1449,6 +1756,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Offer'
+              examples:
+                OfferUpdated:
+                  value:
+                    id: 22222222-2222-2222-2222-222222222222
+                    plan_id: 11111111-1111-1111-1111-111111111111
+                    name: Opening Offer
+                    starts_on: '2026-12-03'
+                    ends_on: '2026-12-20'
+                    waive_admission: true
+                    extra_discount_type: none
+                    extra_discount_value: 0
+                    max_redemptions: 20
+                    limit_scope: gym
+                    is_active: true
+                    redeemed_count: 0
+                    remaining: 20
+                    admission_waived: true
+                  summary: Offer updated
           description: ''
     delete:
       operationId: api_v1_admin_plans_offers_destroy
@@ -1525,12 +1850,78 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OfferReplicateOutput'
+              examples:
+                OffersReplicated:
+                  value:
+                    offers:
+                    - id: 22222222-2222-2222-2222-222222222222
+                      plan_id: 11111111-1111-1111-1111-111111111111
+                      name: Opening — free admission
+                      starts_on: '2026-11-01'
+                      ends_on: '2026-12-31'
+                      waive_admission: true
+                      extra_discount_type: percent
+                      extra_discount_value: 10
+                      max_redemptions: 50
+                      limit_scope: gym
+                      is_active: true
+                      redeemed_count: 0
+                      remaining: 50
+                      admission_waived: true
+                    - id: 33333333-3333-3333-3333-333333333333
+                      plan_id: 44444444-4444-4444-4444-444444444444
+                      name: Opening — free admission
+                      starts_on: '2026-11-01'
+                      ends_on: '2026-12-31'
+                      waive_admission: true
+                      extra_discount_type: percent
+                      extra_discount_value: 10
+                      max_redemptions: 50
+                      limit_scope: gym
+                      is_active: true
+                      redeemed_count: 0
+                      remaining: 50
+                      admission_waived: true
+                  summary: Offers replicated
           description: ''
         '200':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/OfferReplicateOutput'
+              examples:
+                OffersReplicated:
+                  value:
+                    offers:
+                    - id: 22222222-2222-2222-2222-222222222222
+                      plan_id: 11111111-1111-1111-1111-111111111111
+                      name: Opening — free admission
+                      starts_on: '2026-11-01'
+                      ends_on: '2026-12-31'
+                      waive_admission: true
+                      extra_discount_type: percent
+                      extra_discount_value: 10
+                      max_redemptions: 50
+                      limit_scope: gym
+                      is_active: true
+                      redeemed_count: 0
+                      remaining: 50
+                      admission_waived: true
+                    - id: 33333333-3333-3333-3333-333333333333
+                      plan_id: 44444444-4444-4444-4444-444444444444
+                      name: Opening — free admission
+                      starts_on: '2026-11-01'
+                      ends_on: '2026-12-31'
+                      waive_admission: true
+                      extra_discount_type: percent
+                      extra_discount_value: 10
+                      max_redemptions: 50
+                      limit_scope: gym
+                      is_active: true
+                      redeemed_count: 0
+                      remaining: 50
+                      admission_waived: true
+                  summary: Offers replicated
           description: ''
   /api/v1/admin/reports/admission/:
     get:
@@ -1845,6 +2236,18 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/StaffInput'
+            examples:
+              CreateStaff:
+                value:
+                  name: Karim Ahmed
+                  phone_e164: '+8801712345678'
+                  is_active: true
+                  is_super: false
+                  permissions:
+                  - members.view
+                  - costs.view
+                  - costs.create
+                summary: Create staff
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/StaffInput'
@@ -1861,6 +2264,23 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Staff'
+              examples:
+                StaffCreated:
+                  value:
+                    id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                    short_id: ST-0001
+                    name: Karim Ahmed
+                    phone_e164: '+8801712345678'
+                    is_active: true
+                    is_super: false
+                    mfa_enrolled: false
+                    fingerprint_status: pending
+                    device_admin: false
+                    permissions:
+                    - members.view
+                    - costs.view
+                    - costs.create
+                  summary: Staff created
           description: ''
   /api/v1/admin/staff/{id}/:
     patch:
@@ -1879,6 +2299,17 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchedStaffInput'
+            examples:
+              UpdateStaffPermissions:
+                value:
+                  name: Karim Ahmed
+                  phone_e164: '+8801712345678'
+                  is_active: true
+                  permissions:
+                  - members.view
+                  - members.update
+                  - costs.view
+                summary: Update staff permissions
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/PatchedStaffInput'
@@ -1894,6 +2325,23 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Staff'
+              examples:
+                StaffUpdated:
+                  value:
+                    id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                    short_id: ST-0001
+                    name: Karim Ahmed
+                    phone_e164: '+8801712345678'
+                    is_active: true
+                    is_super: false
+                    mfa_enrolled: true
+                    fingerprint_status: ready
+                    device_admin: false
+                    permissions:
+                    - members.view
+                    - members.update
+                    - costs.view
+                  summary: Staff updated
           description: ''
     delete:
       operationId: api_v1_admin_staff_destroy
@@ -1973,6 +2421,11 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/EnrollInteractiveInput'
+            examples:
+              StaffInteractiveEnroll:
+                value:
+                  finger_id: 0
+                summary: Staff interactive enroll
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/EnrollInteractiveInput'
@@ -2130,6 +2583,13 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ConfirmInput'
+            examples:
+              StaffMFAConfirm:
+                value:
+                  phone_e164: '+8801700000000'
+                  setup_token: <one-time-setup-token>
+                  totp_code: '123456'
+                summary: Staff MFA confirm
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/ConfirmInput'
@@ -2158,6 +2618,12 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/SetupInput'
+            examples:
+              StaffMFASetup:
+                value:
+                  phone_e164: '+8801700000000'
+                  setup_token: <one-time-setup-token>
+                summary: Staff MFA setup
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/SetupInput'
@@ -2253,6 +2719,13 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/GoogleLinkInput'
+            examples:
+              LinkGoogleAfterPhoneOTP:
+                value:
+                  otp_session_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                  code: '000000'
+                  google_session_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                summary: Link Google after phone OTP
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/GoogleLinkInput'
@@ -2281,6 +2754,12 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/LoginInput'
+            examples:
+              LoginWithEmail:
+                value:
+                  email: member@example.com
+                  password: secret12
+                summary: Login with email
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/LoginInput'
@@ -2479,6 +2958,14 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/RegisterInput'
+            examples:
+              RegisterWithEmail:
+                value:
+                  email: member@example.com
+                  password: secret12
+                  full_name: Test Member
+                  phone_e164: '+8801712345678'
+                summary: Register with email
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/RegisterInput'
@@ -2610,6 +3097,21 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ArticleInput'
+            examples:
+              PublishArticle:
+                value:
+                  title: Progressive Overload Basics
+                  url: https://example.com/progressive-overload
+                  excerpt: How to add load without burning out.
+                  source: Pure Fitness
+                  category: training
+                  tags:
+                  - strength
+                  - beginner
+                  reading_time_minutes: 5
+                  cover_image_url: https://example.com/cover.jpg
+                  is_pinned: false
+                summary: Publish article
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/ArticleInput'
@@ -2625,7 +3127,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ArticleInput'
+                $ref: '#/components/schemas/Article'
           description: ''
   /api/v1/feed/articles/{id}/:
     get:
@@ -2671,6 +3173,21 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ArticleInput'
+            examples:
+              PublishArticle:
+                value:
+                  title: Progressive Overload Basics
+                  url: https://example.com/progressive-overload
+                  excerpt: How to add load without burning out.
+                  source: Pure Fitness
+                  category: training
+                  tags:
+                  - strength
+                  - beginner
+                  reading_time_minutes: 5
+                  cover_image_url: https://example.com/cover.jpg
+                  is_pinned: false
+                summary: Publish article
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/ArticleInput'
@@ -2686,7 +3203,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ArticleInput'
+                $ref: '#/components/schemas/Article'
           description: ''
     patch:
       operationId: api_v1_feed_articles_partial_update
@@ -2707,6 +3224,21 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchedArticleInput'
+            examples:
+              PublishArticle:
+                value:
+                  title: Progressive Overload Basics
+                  url: https://example.com/progressive-overload
+                  excerpt: How to add load without burning out.
+                  source: Pure Fitness
+                  category: training
+                  tags:
+                  - strength
+                  - beginner
+                  reading_time_minutes: 5
+                  cover_image_url: https://example.com/cover.jpg
+                  is_pinned: false
+                summary: Publish article
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/PatchedArticleInput'
@@ -2721,7 +3253,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ArticleInput'
+                $ref: '#/components/schemas/Article'
           description: ''
     delete:
       operationId: api_v1_feed_articles_destroy
@@ -2906,6 +3438,13 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CheckInInput'
+            examples:
+              DeviceCheck-out:
+                value:
+                  member_id: PF-0001
+                  source: device
+                  checked_in_at: null
+                summary: Device check-out
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/CheckInInput'
@@ -2933,6 +3472,12 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/VaultExportInput'
+            examples:
+              ExportVault:
+                value:
+                  bridge_device_id: bridge-1
+                  include_staff: true
+                summary: Export vault
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/VaultExportInput'
@@ -2974,6 +3519,13 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/VaultBulkPushInput'
+            examples:
+              VaultBulkPush:
+                value:
+                  bridge_device_id: bridge-1
+                  member_ids:
+                  - PF-0001
+                summary: Vault bulk push
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/VaultBulkPushInput'
@@ -3001,6 +3553,15 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/VaultSyncAckInput'
+            examples:
+              VaultSyncAck:
+                value:
+                  bridge_device_id: bridge-1
+                  member_ids:
+                  - PF-0001
+                  staff_ids: []
+                  failures: []
+                summary: Vault sync ack
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/VaultSyncAckInput'
@@ -3028,6 +3589,14 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/BridgeHeartbeatInput'
+            examples:
+              BridgeHeartbeat:
+                value:
+                  bridge_device_id: bridge-1
+                  online: true
+                  name: Front desk
+                  user_count: 12
+                summary: Bridge heartbeat
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/BridgeHeartbeatInput'
@@ -3116,6 +3685,12 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/BridgeJobCompleteInput'
+            examples:
+              JobSucceeded:
+                value:
+                  status: succeeded
+                  result: {}
+                summary: Job succeeded
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/BridgeJobCompleteInput'
@@ -3245,6 +3820,22 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/GymJournalEntryInput'
+            examples:
+              LogReadinessReflection:
+                value:
+                  date: '2026-12-03'
+                  linked_workout_session_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                  energy_level: 4
+                  muscle_soreness: 2
+                  sleep_hours: 7.5
+                  sleep_quality: deep_rem
+                  cns_drive: fired_up
+                  subjective_notes: Slept well and felt ready for heavy squats.
+                  protocol_adjustments: Added an extra warm-up set on back squat.
+                  tags:
+                  - lower
+                  - high-energy
+                summary: Log readiness reflection
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/GymJournalEntryInput'
@@ -3301,6 +3892,22 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/GymJournalEntryInput'
+            examples:
+              LogReadinessReflection:
+                value:
+                  date: '2026-12-03'
+                  linked_workout_session_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                  energy_level: 4
+                  muscle_soreness: 2
+                  sleep_hours: 7.5
+                  sleep_quality: deep_rem
+                  cns_drive: fired_up
+                  subjective_notes: Slept well and felt ready for heavy squats.
+                  protocol_adjustments: Added an extra warm-up set on back squat.
+                  tags:
+                  - lower
+                  - high-energy
+                summary: Log readiness reflection
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/GymJournalEntryInput'
@@ -3334,6 +3941,22 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchedGymJournalEntryInput'
+            examples:
+              LogReadinessReflection:
+                value:
+                  date: '2026-12-03'
+                  linked_workout_session_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                  energy_level: 4
+                  muscle_soreness: 2
+                  sleep_hours: 7.5
+                  sleep_quality: deep_rem
+                  cns_drive: fired_up
+                  subjective_notes: Slept well and felt ready for heavy squats.
+                  protocol_adjustments: Added an extra warm-up set on back squat.
+                  tags:
+                  - lower
+                  - high-energy
+                summary: Log readiness reflection
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/PatchedGymJournalEntryInput'
@@ -3376,6 +3999,22 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/GymJournalEntryInput'
+            examples:
+              LogReadinessReflection:
+                value:
+                  date: '2026-12-03'
+                  linked_workout_session_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                  energy_level: 4
+                  muscle_soreness: 2
+                  sleep_hours: 7.5
+                  sleep_quality: deep_rem
+                  cns_drive: fired_up
+                  subjective_notes: Slept well and felt ready for heavy squats.
+                  protocol_adjustments: Added an extra warm-up set on back squat.
+                  tags:
+                  - lower
+                  - high-energy
+                summary: Log readiness reflection
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/GymJournalEntryInput'
@@ -3426,6 +4065,13 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/MemberSessionAdjustInput'
+            examples:
+              AdjustSessionDuration:
+                value:
+                  date: '2026-12-03'
+                  action: adjust_duration
+                  duration_minutes: 60
+                summary: Adjust session duration
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/MemberSessionAdjustInput'
@@ -3484,6 +4130,13 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/FcmDeviceInput'
+            examples:
+              RegisterAndroidDevice:
+                value:
+                  token: fcm-device-token-example-abc123
+                  platform: android
+                  language: bn
+                summary: Register Android device
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/FcmDeviceInput'
@@ -3500,6 +4153,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FcmDeviceRegisteredOutput'
+              examples:
+                DeviceRegistered:
+                  value:
+                    id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                    platform: android
+                  summary: Device registered
           description: ''
     delete:
       operationId: member_devices_fcm_unregister
@@ -3516,6 +4175,11 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FcmDeviceDeletedOutput'
+              examples:
+                DeviceUnregistered:
+                  value:
+                    deleted: 1
+                  summary: Device unregistered
           description: ''
   /api/v1/member/gym-status/:
     get:
@@ -3952,6 +4616,19 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ProfileInput'
+            examples:
+              CompleteProfile:
+                value:
+                  full_name: Rahim Uddin
+                  emergency_name: Karim Uddin
+                  emergency_relationship: parent
+                  emergency_phone_e164: '+8801712345678'
+                  blood_group: B+
+                  height_cm: '175.0'
+                  weight_kg: '72.50'
+                  age: 28
+                  sex: male
+                summary: Complete profile
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/ProfileInput'
@@ -3968,6 +4645,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProfileOutput'
+              examples:
+                ProfileSaved:
+                  value:
+                    id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                    member_id: PF-0001
+                    phone_e164: '+8801712345678'
+                    full_name: Rahim Uddin
+                    email: null
+                    signed_in_with_google: false
+                    profile_complete: true
+                    membership_status: active
+                    emergency_name: Karim Uddin
+                    emergency_relationship: parent
+                    emergency_phone_e164: '+8801712345678'
+                    blood_group: B+
+                    height_cm: '175.0'
+                    weight_kg: '72.50'
+                    age: 28
+                    sex: male
+                    photo_url: null
+                  summary: Profile saved
           description: ''
   /api/v1/member/profile/complete/:
     post:
@@ -3979,6 +4677,15 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ProfileInput'
+            examples:
+              CompleteProfile:
+                value:
+                  full_name: Test Member
+                  emergency_name: Test Parent
+                  emergency_relationship: parent
+                  emergency_phone_e164: '+8801812345678'
+                  blood_group: O+
+                summary: Complete profile
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/ProfileInput'
@@ -4006,6 +4713,11 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/GoogleInput'
+            examples:
+              LinkGoogleIdToken:
+                value:
+                  id_token: <firebase-or-google-id-token>
+                summary: Link Google id_token
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/GoogleInput'
@@ -4033,6 +4745,11 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ProofInput'
+            examples:
+              ChangePhoneWithProof:
+                value:
+                  phone_proof_token: <phone-proof-token>
+                summary: Change phone with proof
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/ProofInput'
@@ -4111,6 +4828,12 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/MusicBlockUserInput'
+            examples:
+              BlockMemberFromQueue:
+                value:
+                  user_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                  reason: Repeated spam submissions
+                summary: Block member from queue
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/MusicBlockUserInput'
@@ -4178,6 +4901,14 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/MusicPlaylistEnqueueInput'
+            examples:
+              EnqueueSelectedGymTracks:
+                value:
+                  video_ids:
+                  - btPJPFnesV4
+                  - Yhyp-_hX2s0
+                  - 7wtfhZwyrcc
+                summary: Enqueue selected gym tracks
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/MusicPlaylistEnqueueInput'
@@ -4222,6 +4953,17 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/MusicQueueAddInput'
+            examples:
+              AddYouTubeSong:
+                value:
+                  youtube_url: https://www.youtube.com/watch?v=btPJPFnesV4
+                  video_id: btPJPFnesV4
+                  title: Survivor - Eye of the Tiger (Official HD Video)
+                  channel_title: SurvivorVEVO
+                  thumbnail_url: https://i.ytimg.com/vi/btPJPFnesV4/hqdefault.jpg
+                  duration_text: '4:04'
+                  duration_seconds: 244
+                summary: Add YouTube song
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/MusicQueueAddInput'
@@ -4288,7 +5030,7 @@ paths:
           description: ''
   /api/v1/music/queue/{id}/play/:
     post:
-      operationId: api_v1_music_queue_play_create_2
+      operationId: music_queue_play_item
       description: Staff plays a specific queued song now and rotates the remaining
         list.
       parameters:
@@ -4329,6 +5071,11 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/MusicReportInput'
+            examples:
+              ReportSong:
+                value:
+                  reason: Inappropriate lyrics for the gym floor
+                summary: Report song
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/MusicReportInput'
@@ -4380,6 +5127,11 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/MusicQueueCompleteInput'
+            examples:
+              CompleteCurrentSong:
+                value:
+                  item_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                summary: Complete current song
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/MusicQueueCompleteInput'
@@ -4398,7 +5150,7 @@ paths:
           description: ''
   /api/v1/music/queue/history/:
     delete:
-      operationId: api_v1_music_queue_history_destroy
+      operationId: music_queue_history_clear
       description: Staff clears all recently played / skipped history entries.
       tags:
       - music
@@ -4414,7 +5166,7 @@ paths:
           description: ''
   /api/v1/music/queue/history/{id}/:
     delete:
-      operationId: api_v1_music_queue_history_destroy_2
+      operationId: music_queue_history_item_delete
       description: Staff removes one recently played / skipped history entry.
       parameters:
       - in: path
@@ -4460,7 +5212,7 @@ paths:
           description: ''
   /api/v1/music/queue/play/:
     post:
-      operationId: api_v1_music_queue_play_create
+      operationId: music_queue_play_head
       description: Staff starts playback of the head of the playable FloorCue queue.
       tags:
       - music
@@ -4486,6 +5238,11 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/MusicPlaybackInput'
+            examples:
+              SetPlaybackActive:
+                value:
+                  is_playback_active: true
+                summary: Set playback active
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/MusicPlaybackInput'
@@ -4514,6 +5271,13 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/MusicQueueReorderInput'
+            examples:
+              ReorderQueue:
+                value:
+                  item_ids:
+                  - 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                  - 7c9e6679-7425-40de-944b-e07fc1f90ae7
+                summary: Reorder queue
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/MusicQueueReorderInput'
@@ -4581,6 +5345,13 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/MusicSettingsInput'
+            examples:
+              UpdateMusicSettings:
+                value:
+                  is_enabled: true
+                  require_approval: true
+                  max_songs_per_user: 3
+                summary: Update music settings
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/MusicSettingsInput'
@@ -4608,6 +5379,13 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchedMusicSettingsInput'
+            examples:
+              PatchMusicSettings:
+                value:
+                  is_enabled: true
+                  require_approval: false
+                  max_songs_per_user: 2
+                summary: Patch music settings
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/PatchedMusicSettingsInput'
@@ -4635,6 +5413,33 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CustomSynthesizerInput'
+            examples:
+              SaveCustomChickenBowl:
+                value:
+                  title: Grilled chicken rice bowl
+                  ingredients:
+                  - name: Chicken breast
+                    amount: 150g
+                  - name: Cooked rice
+                    amount: 200g
+                  - name: Broccoli
+                    amount: 100g
+                  instructions:
+                  - Grill chicken
+                  - Steam broccoli
+                  - Assemble bowl
+                  tags:
+                  - high-protein
+                  - lunch
+                  calories: 520
+                  protein_g: 48
+                  carbs_g: 55
+                  fat_g: 12
+                  prep_time_minutes: 10
+                  cook_time_minutes: 20
+                  log_as_meal_today: true
+                  meal_slot: lunch
+                summary: Save custom chicken bowl
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/CustomSynthesizerInput'
@@ -4663,6 +5468,11 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/HydrationQuickAddInput'
+            examples:
+              Quick-add250mlWater:
+                value:
+                  amount_ml: 250
+                summary: Quick-add 250ml water
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/HydrationQuickAddInput'
@@ -4748,6 +5558,15 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/MealLogInput'
+            examples:
+              LogLunchFromRecipe:
+                value:
+                  meal_slot: lunch
+                  recipe_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                  selected_variation_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                  status: consumed
+                  logged_at: '2026-12-03T13:15:00Z'
+                summary: Log lunch from recipe
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/MealLogInput'
@@ -4762,7 +5581,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/MealLogInput'
+                $ref: '#/components/schemas/MealLog'
           description: ''
   /api/v1/nutrition/logs/{id}/:
     get:
@@ -4806,6 +5625,18 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/MealLogUpdate'
+            examples:
+              UpdateMealLog:
+                value:
+                  meal_slot: dinner
+                  custom_name: Homemade dal
+                  calories: '450.00'
+                  protein_g: '22.00'
+                  carbs_g: '55.00'
+                  fat_g: '12.00'
+                  status: consumed
+                  logged_at: '2026-12-03T20:00:00Z'
+                summary: Update meal log
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/MealLogUpdate'
@@ -4821,7 +5652,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/MealLogUpdate'
+                $ref: '#/components/schemas/MealLog'
           description: ''
     patch:
       operationId: api_v1_nutrition_logs_partial_update
@@ -4841,6 +5672,18 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchedMealLogUpdate'
+            examples:
+              UpdateMealLog:
+                value:
+                  meal_slot: dinner
+                  custom_name: Homemade dal
+                  calories: '450.00'
+                  protein_g: '22.00'
+                  carbs_g: '55.00'
+                  fat_g: '12.00'
+                  status: consumed
+                  logged_at: '2026-12-03T20:00:00Z'
+                summary: Update meal log
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/PatchedMealLogUpdate'
@@ -4855,7 +5698,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/MealLogUpdate'
+                $ref: '#/components/schemas/MealLog'
           description: ''
     delete:
       operationId: api_v1_nutrition_logs_destroy
@@ -4927,6 +5770,15 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/MealLogInput'
+            examples:
+              LogLunchFromRecipe:
+                value:
+                  meal_slot: lunch
+                  recipe_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                  selected_variation_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                  status: consumed
+                  logged_at: '2026-12-03T13:15:00Z'
+                summary: Log lunch from recipe
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/MealLogInput'
@@ -5004,6 +5856,26 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/RecipeDetail'
+            examples:
+              CreateCustomRecipe:
+                value:
+                  title: Overnight oats
+                  base_prep_time_minutes: 5
+                  base_cook_time_minutes: 0
+                  ingredients_json:
+                  - name: Rolled oats
+                    amount: 80g
+                  - name: Milk
+                    amount: 200ml
+                  instructions: Mix and refrigerate overnight.
+                  tags:
+                  - breakfast
+                  - easy
+                  base_calories: 420
+                  base_protein_g: 18
+                  base_carbs_g: 62
+                  base_fat_g: 12
+                summary: Create custom recipe
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/RecipeDetail'
@@ -5063,6 +5935,26 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/RecipeDetail'
+            examples:
+              CreateCustomRecipe:
+                value:
+                  title: Overnight oats
+                  base_prep_time_minutes: 5
+                  base_cook_time_minutes: 0
+                  ingredients_json:
+                  - name: Rolled oats
+                    amount: 80g
+                  - name: Milk
+                    amount: 200ml
+                  instructions: Mix and refrigerate overnight.
+                  tags:
+                  - breakfast
+                  - easy
+                  base_calories: 420
+                  base_protein_g: 18
+                  base_carbs_g: 62
+                  base_fat_g: 12
+                summary: Create custom recipe
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/RecipeDetail'
@@ -5098,6 +5990,26 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchedRecipeDetail'
+            examples:
+              CreateCustomRecipe:
+                value:
+                  title: Overnight oats
+                  base_prep_time_minutes: 5
+                  base_cook_time_minutes: 0
+                  ingredients_json:
+                  - name: Rolled oats
+                    amount: 80g
+                  - name: Milk
+                    amount: 200ml
+                  instructions: Mix and refrigerate overnight.
+                  tags:
+                  - breakfast
+                  - easy
+                  base_calories: 420
+                  base_protein_g: 18
+                  base_carbs_g: 62
+                  base_fat_g: 12
+                summary: Create custom recipe
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/PatchedRecipeDetail'
@@ -5217,6 +6129,27 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CreateCycleInput'
+            examples:
+              Create7-dayPPLCycle:
+                value:
+                  name: Hypertrophy Block A
+                  mesocycle_phase: accumulation
+                  cycle_length_days: 7
+                  starts_on: '2026-12-01'
+                  days:
+                  - day_index: 0
+                    label: Push
+                    assigned_routine_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                    is_rest_day: false
+                    target_focus_tags:
+                    - push
+                    - hypertrophy
+                  - day_index: 3
+                    label: Rest
+                    is_rest_day: true
+                    target_focus_tags:
+                    - recovery
+                summary: Create 7-day PPL cycle
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/CreateCycleInput'
@@ -5245,6 +6178,27 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchedCreateCycleInput'
+            examples:
+              Create7-dayPPLCycle:
+                value:
+                  name: Hypertrophy Block A
+                  mesocycle_phase: accumulation
+                  cycle_length_days: 7
+                  starts_on: '2026-12-01'
+                  days:
+                  - day_index: 0
+                    label: Push
+                    assigned_routine_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                    is_rest_day: false
+                    target_focus_tags:
+                    - push
+                    - hypertrophy
+                  - day_index: 3
+                    label: Rest
+                    is_rest_day: true
+                    target_focus_tags:
+                    - recovery
+                summary: Create 7-day PPL cycle
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/PatchedCreateCycleInput'
@@ -5273,6 +6227,12 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AutoPopulateInput'
+            examples:
+              Auto-fillWithPPLTemplate:
+                value:
+                  template: ppl
+                  prefer_custom: true
+                summary: Auto-fill with PPL template
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/AutoPopulateInput'
@@ -5306,6 +6266,18 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ScheduledDayUpdate'
+            examples:
+              AssignRoutineToDay:
+                value:
+                  label: Upper Strength
+                  assigned_routine_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                  is_rest_day: false
+                  target_focus_tags:
+                  - upper
+                  - strength
+                  split_category: upper
+                  focus_tag: strength
+                summary: Assign routine to day
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/ScheduledDayUpdate'
@@ -5381,6 +6353,15 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AnthropometryInput'
+            examples:
+              LogWeigh-in:
+                value:
+                  weight: 78.5
+                  weight_unit: kg
+                  body_fat_percentage: 18.5
+                  waist_cm: 84.0
+                  logged_at: '2026-12-03T08:30:00Z'
+                summary: Log weigh-in
         required: true
       security:
       - bearerAuth: []
@@ -5420,6 +6401,24 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/FitnessProfile'
+            examples:
+              UpdateFitnessProfile:
+                value:
+                  experience_level: intermediate
+                  preferred_units: metric
+                  height_cm: 175
+                  weight_kg: 78.5
+                  age: 28
+                  sex: male
+                  nutrition_goal: gain_weight
+                  motivation_notifications_enabled: true
+                  motivation_frequency: daily
+                  daily_water_target_ml: 3000
+                  daily_calorie_target: 2800
+                  protein_target_g: 160
+                  carbs_target_g: 320
+                  fat_target_g: 80
+                summary: Update fitness profile
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/FitnessProfile'
@@ -5447,6 +6446,24 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchedFitnessProfile'
+            examples:
+              UpdateFitnessProfile:
+                value:
+                  experience_level: intermediate
+                  preferred_units: metric
+                  height_cm: 175
+                  weight_kg: 78.5
+                  age: 28
+                  sex: male
+                  nutrition_goal: gain_weight
+                  motivation_notifications_enabled: true
+                  motivation_frequency: daily
+                  daily_water_target_ml: 3000
+                  daily_calorie_target: 2800
+                  protein_target_g: 160
+                  carbs_target_g: 320
+                  fat_target_g: 80
+                summary: Update fitness profile
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/PatchedFitnessProfile'
@@ -5473,6 +6490,13 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/IPNInput'
+            examples:
+              SSLCommerzIPN:
+                value:
+                  tran_id: GYMP123456
+                  val_id: validated-order
+                  status: VALID
+                summary: SSLCommerz IPN
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/IPNInput'
@@ -5699,6 +6723,18 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Exercise'
+            examples:
+              CreateCustomExercise:
+                value:
+                  name: Bulgarian Split Squat
+                  muscle_group: legs
+                  target_vector: quads
+                  category: strength
+                  tracking_type: reps
+                  youtube_links:
+                  - title: Tutorial
+                    url: https://www.youtube.com/watch?v=2C-uNgKwPLE
+                summary: Create custom exercise
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/Exercise'
@@ -5758,6 +6794,18 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchedExercise'
+            examples:
+              CreateCustomExercise:
+                value:
+                  name: Bulgarian Split Squat
+                  muscle_group: legs
+                  target_vector: quads
+                  category: strength
+                  tracking_type: reps
+                  youtube_links:
+                  - title: Tutorial
+                    url: https://www.youtube.com/watch?v=2C-uNgKwPLE
+                summary: Create custom exercise
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/PatchedExercise'
@@ -5905,6 +6953,21 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Routine'
+            examples:
+              CreatePushRoutine:
+                value:
+                  title: Push Hypertrophy A
+                  description: Chest, shoulders, triceps.
+                  estimated_duration_minutes: 60
+                  focus_tag: hypertrophy
+                  split_category: push
+                  items:
+                  - exercise_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                    order: 1
+                    target_sets: 4
+                    target_reps_range: 8-12
+                    rest_protocol_seconds: 90
+                summary: Create push routine
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/Routine'
@@ -5964,6 +7027,21 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchedRoutine'
+            examples:
+              CreatePushRoutine:
+                value:
+                  title: Push Hypertrophy A
+                  description: Chest, shoulders, triceps.
+                  estimated_duration_minutes: 60
+                  focus_tag: hypertrophy
+                  split_category: push
+                  items:
+                  - exercise_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                    order: 1
+                    target_sets: 4
+                    target_reps_range: 8-12
+                    rest_protocol_seconds: 90
+                summary: Create push routine
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/PatchedRoutine'
@@ -6104,6 +7182,12 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/WorkoutSessionUpdate'
+            examples:
+              RenameSession:
+                value:
+                  title: Push Day A (edited)
+                  notes: Skipped last fly set.
+                summary: Rename session
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/WorkoutSessionUpdate'
@@ -6119,7 +7203,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/WorkoutSessionUpdate'
+                $ref: '#/components/schemas/WorkoutSession'
           description: ''
     patch:
       operationId: api_v1_workouts_sessions_partial_update
@@ -6139,6 +7223,12 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchedWorkoutSessionUpdate'
+            examples:
+              RenameSession:
+                value:
+                  title: Push Day A (edited)
+                  notes: Skipped last fly set.
+                summary: Rename session
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/PatchedWorkoutSessionUpdate'
@@ -6153,7 +7243,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/WorkoutSessionUpdate'
+                $ref: '#/components/schemas/WorkoutSession'
           description: ''
     delete:
       operationId: api_v1_workouts_sessions_destroy
@@ -6217,6 +7307,11 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CompleteSessionInput'
+            examples:
+              CompleteSessionWithNotes:
+                value:
+                  notes: Hit all target sets. Left shoulder felt tight on OHP.
+                summary: Complete session with notes
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/CompleteSessionInput'
@@ -6252,6 +7347,17 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/LogSetInput'
+            examples:
+              LogWorkingSet:
+                value:
+                  exercise_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                  set_number: 1
+                  set_type: working
+                  weight: 80
+                  weight_unit: kg
+                  reps: 8
+                  rpe: 7.5
+                summary: Log working set
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/LogSetInput'
@@ -6324,6 +7430,13 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/StartSessionInput'
+            examples:
+              StartSessionFromRoutine:
+                value:
+                  routine_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                  title: Push Day A
+                  notes: Felt strong after warm-up.
+                summary: Start session from routine
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/StartSessionInput'
@@ -11166,7 +12279,7 @@ components:
           type: integer
           maximum: 10
           minimum: 1
-    PatchedOffer:
+    PatchedOfferInput:
       type: object
       properties:
         id:

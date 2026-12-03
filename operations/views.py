@@ -1,6 +1,6 @@
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiExample, extend_schema, extend_schema_view
 from rest_framework import generics, serializers
 from rest_framework.response import Response
 
@@ -20,6 +20,175 @@ from operations.serializers import (
     HolidaySerializer,
     StaffInput,
     StaffSerializer,
+)
+
+_STAFF_ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+_COST_ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+_HOLIDAY_ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+
+_STAFF_CREATE_REQUEST = OpenApiExample(
+    "Create staff",
+    value={
+        "name": "Karim Ahmed",
+        "phone_e164": "+8801712345678",
+        "is_active": True,
+        "is_super": False,
+        "permissions": ["members.view", "costs.view", "costs.create"],
+    },
+    request_only=True,
+)
+
+_STAFF_CREATE_RESPONSE = OpenApiExample(
+    "Staff created",
+    value={
+        "id": _STAFF_ID,
+        "short_id": "ST-0001",
+        "name": "Karim Ahmed",
+        "phone_e164": "+8801712345678",
+        "is_active": True,
+        "is_super": False,
+        "mfa_enrolled": False,
+        "fingerprint_status": "pending",
+        "device_admin": False,
+        "permissions": ["members.view", "costs.view", "costs.create"],
+    },
+    response_only=True,
+    status_codes=["201"],
+)
+
+_STAFF_PATCH_REQUEST = OpenApiExample(
+    "Update staff permissions",
+    value={
+        "name": "Karim Ahmed",
+        "phone_e164": "+8801712345678",
+        "is_active": True,
+        "permissions": ["members.view", "members.update", "costs.view"],
+    },
+    request_only=True,
+)
+
+_STAFF_PATCH_RESPONSE = OpenApiExample(
+    "Staff updated",
+    value={
+        "id": _STAFF_ID,
+        "short_id": "ST-0001",
+        "name": "Karim Ahmed",
+        "phone_e164": "+8801712345678",
+        "is_active": True,
+        "is_super": False,
+        "mfa_enrolled": True,
+        "fingerprint_status": "ready",
+        "device_admin": False,
+        "permissions": ["members.view", "members.update", "costs.view"],
+    },
+    response_only=True,
+    status_codes=["200"],
+)
+
+_COST_CREATE_REQUEST = OpenApiExample(
+    "Create rent cost",
+    value={
+        "title": "November rent",
+        "category": "rent",
+        "amount_taka": 45000,
+        "date": "2026-11-01",
+        "note": "Ground floor lease",
+    },
+    request_only=True,
+)
+
+_COST_CREATE_RESPONSE = OpenApiExample(
+    "Cost created",
+    value={
+        "id": _COST_ID,
+        "title": "November rent",
+        "category": "rent",
+        "amount_taka": 45000,
+        "date": "2026-11-01",
+        "note": "Ground floor lease",
+        "is_archived": False,
+        "created_by": _STAFF_ID,
+        "created_at": "2026-11-01T10:00:00+06:00",
+        "updated_at": "2026-11-01T10:00:00+06:00",
+    },
+    response_only=True,
+    status_codes=["201"],
+)
+
+_COST_PATCH_REQUEST = OpenApiExample(
+    "Update cost amount",
+    value={
+        "title": "November rent",
+        "category": "rent",
+        "amount_taka": 48000,
+        "date": "2026-11-01",
+        "note": "Adjusted for VAT",
+    },
+    request_only=True,
+)
+
+_COST_PATCH_RESPONSE = OpenApiExample(
+    "Cost updated",
+    value={
+        "id": _COST_ID,
+        "title": "November rent",
+        "category": "rent",
+        "amount_taka": 48000,
+        "date": "2026-11-01",
+        "note": "Adjusted for VAT",
+        "is_archived": False,
+        "created_by": _STAFF_ID,
+        "created_at": "2026-11-01T10:00:00+06:00",
+        "updated_at": "2026-11-02T09:15:00+06:00",
+    },
+    response_only=True,
+    status_codes=["200"],
+)
+
+_HOLIDAY_CREATE_REQUEST = OpenApiExample(
+    "Create holiday",
+    value={"date": "2026-12-16", "name": "Victory Day"},
+    request_only=True,
+)
+
+_HOLIDAY_CREATE_RESPONSE = OpenApiExample(
+    "Holiday created",
+    value={"id": _HOLIDAY_ID, "date": "2026-12-16", "name": "Victory Day"},
+    response_only=True,
+    status_codes=["201"],
+)
+
+_HOLIDAY_PATCH_REQUEST = OpenApiExample(
+    "Rename holiday",
+    value={"date": "2026-12-16", "name": "Victory Day (closed)"},
+    request_only=True,
+)
+
+_HOLIDAY_PATCH_RESPONSE = OpenApiExample(
+    "Holiday updated",
+    value={"id": _HOLIDAY_ID, "date": "2026-12-16", "name": "Victory Day (closed)"},
+    response_only=True,
+    status_codes=["200"],
+)
+
+_DEVICE_CONTROLLER_REQUEST = OpenApiExample(
+    "Add device controller",
+    value={"staff_id": _STAFF_ID},
+    request_only=True,
+)
+
+_DEVICE_CONTROLLER_RESPONSE = OpenApiExample(
+    "Device controller added",
+    value={
+        "id": _STAFF_ID,
+        "short_id": "ST-0001",
+        "name": "Karim Ahmed",
+        "is_active": True,
+        "fingerprint_status": "ready",
+        "device_admin": True,
+    },
+    response_only=True,
+    status_codes=["200"],
 )
 
 
@@ -42,7 +211,11 @@ class StaffList(generics.ListCreateAPIView):
     queryset = User.objects.filter(role="admin").select_related("staff_profile")
     get_permissions = _method_permissions({"GET": "staff.view", "POST": SuperOnly})
 
-    @extend_schema(request=StaffInput, responses={201: StaffSerializer})
+    @extend_schema(
+        request=StaffInput,
+        responses={201: StaffSerializer},
+        examples=[_STAFF_CREATE_REQUEST, _STAFF_CREATE_RESPONSE],
+    )
     def post(self, request, *args, **kwargs):
         services.require_admin(request.user, True)
         data = StaffInput(data=request.data)
@@ -57,7 +230,11 @@ class StaffDetail(generics.GenericAPIView):
     serializer_class = StaffSerializer
     queryset = User.objects.filter(role="admin")
 
-    @extend_schema(request=StaffInput)
+    @extend_schema(
+        request=StaffInput,
+        responses=StaffSerializer,
+        examples=[_STAFF_PATCH_REQUEST, _STAFF_PATCH_RESPONSE],
+    )
     def patch(self, request, *args, **kwargs):
         data = StaffInput(data=request.data, partial=True)
         data.is_valid(raise_exception=True)
@@ -76,6 +253,13 @@ class CostQuery(serializers.Serializer):
     include_archived = serializers.BooleanField(default=False)
 
 
+@extend_schema_view(
+    post=extend_schema(
+        request=CostSerializer,
+        responses={201: CostSerializer},
+        examples=[_COST_CREATE_REQUEST, _COST_CREATE_RESPONSE],
+    )
+)
 class CostList(generics.ListCreateAPIView):
     serializer_class = CostSerializer
     get_permissions = _method_permissions({"GET": "costs.view", "POST": "costs.create"})
@@ -97,6 +281,13 @@ class CostList(generics.ListCreateAPIView):
         serializer.instance = services.save_cost(self.request.user, serializer.validated_data)
 
 
+@extend_schema_view(
+    patch=extend_schema(
+        request=CostSerializer,
+        responses=CostSerializer,
+        examples=[_COST_PATCH_REQUEST, _COST_PATCH_RESPONSE],
+    )
+)
 class CostDetail(generics.GenericAPIView):
     serializer_class = CostSerializer
     queryset = Cost.objects.all()
@@ -176,6 +367,13 @@ class ActivityList(generics.ListAPIView):
         return rows
 
 
+@extend_schema_view(
+    post=extend_schema(
+        request=HolidaySerializer,
+        responses={201: HolidaySerializer},
+        examples=[_HOLIDAY_CREATE_REQUEST, _HOLIDAY_CREATE_RESPONSE],
+    )
+)
 class HolidayList(generics.ListCreateAPIView):
     serializer_class = HolidaySerializer
     queryset = Holiday.objects.all()
@@ -187,6 +385,13 @@ class HolidayList(generics.ListCreateAPIView):
         serializer.instance = services.save_holiday(self.request.user, serializer.validated_data)
 
 
+@extend_schema_view(
+    patch=extend_schema(
+        request=HolidaySerializer,
+        responses=HolidaySerializer,
+        examples=[_HOLIDAY_PATCH_REQUEST, _HOLIDAY_PATCH_RESPONSE],
+    )
+)
 class HolidayDetail(generics.GenericAPIView):
     serializer_class = HolidaySerializer
     queryset = Holiday.objects.all()
@@ -227,7 +432,11 @@ class DeviceControllersList(generics.GenericAPIView):
     def get(self, request, *args, **kwargs):
         return Response(bio.list_device_controllers())
 
-    @extend_schema(request=DeviceControllerInput, responses={200: DeviceControllerOutput})
+    @extend_schema(
+        request=DeviceControllerInput,
+        responses={200: DeviceControllerOutput},
+        examples=[_DEVICE_CONTROLLER_REQUEST, _DEVICE_CONTROLLER_RESPONSE],
+    )
     def post(self, request, *args, **kwargs):
         data = DeviceControllerInput(data=request.data)
         data.is_valid(raise_exception=True)

@@ -17,7 +17,12 @@ from plans.serializers import (
     PlanSerializer,
 )
 
-_PLAN_CREATE_EXAMPLE = OpenApiExample(
+_PLAN_ID = "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+_OFFER_ID = "22222222-2222-2222-2222-222222222222"
+_OTHER_PLAN_ID = "44444444-4444-4444-4444-444444444444"
+_OTHER_OFFER_ID = "33333333-3333-3333-3333-333333333333"
+
+_PLAN_CREATE_REQUEST = OpenApiExample(
     "Create quarterly plan",
     value={
         "name": "Quarterly",
@@ -31,24 +36,93 @@ _PLAN_CREATE_EXAMPLE = OpenApiExample(
     request_only=True,
 )
 
+_PLAN_CREATE_RESPONSE = OpenApiExample(
+    "Quarterly plan created",
+    value={
+        "id": _PLAN_ID,
+        "name": "Quarterly",
+        "catalog_id": None,
+        "monthly_rate_taka": 1500,
+        "admission_fee_taka": 1000,
+        "duration_months": 3,
+        "discount_type": "amount",
+        "discount_value": 500,
+        "is_active": True,
+        "renewal_taka": 4500,
+        "period_coverage_taka": 4500,
+        "standing_discount_taka": 500,
+        "offer_discount_taka": 0,
+        "effective_renewal_taka": 4000,
+        "effective_first_payment_taka": 5000,
+        "first_payment_taka": 5000,
+        "admission_waived": False,
+        "active_offer": None,
+    },
+    response_only=True,
+    status_codes=["201"],
+)
+
+_PLAN_PATCH_REQUEST = OpenApiExample(
+    "Deactivate plan",
+    value={"is_active": False},
+    request_only=True,
+)
+
+_PLAN_PATCH_RESPONSE = OpenApiExample(
+    "Plan updated",
+    value={
+        "id": _PLAN_ID,
+        "name": "Quarterly",
+        "catalog_id": None,
+        "monthly_rate_taka": 1500,
+        "admission_fee_taka": 1000,
+        "duration_months": 3,
+        "discount_type": "amount",
+        "discount_value": 500,
+        "is_active": False,
+        "renewal_taka": 4500,
+        "period_coverage_taka": 4500,
+        "standing_discount_taka": 500,
+        "offer_discount_taka": 0,
+        "effective_renewal_taka": 4000,
+        "effective_first_payment_taka": 5000,
+        "first_payment_taka": 5000,
+        "admission_waived": False,
+        "active_offer": None,
+    },
+    response_only=True,
+    status_codes=["200"],
+)
+
+_OFFER_BODY = {
+    "name": "Opening — free admission",
+    "starts_on": "2026-11-01",
+    "ends_on": "2026-12-31",
+    "waive_admission": True,
+    "extra_discount_type": "percent",
+    "extra_discount_value": 10,
+    "max_redemptions": 50,
+    "limit_scope": "gym",
+    "is_active": True,
+}
+
+_OFFER_RESPONSE = {
+    "id": _OFFER_ID,
+    "plan_id": "11111111-1111-1111-1111-111111111111",
+    **_OFFER_BODY,
+    "redeemed_count": 0,
+    "remaining": 50,
+    "admission_waived": True,
+}
+
 _OFFER_CREATE_GYM_EXAMPLE = OpenApiExample(
     "Limited offer (gym seat scope)",
     summary=(
         "Creates an offer on THIS plan only. limit_scope=gym shares first-N seats "
-        "gym-wide; it does not copy pricing to other plans. To put the same deal on "
-        "every duration, POST once per plan (client fan-out)."
+        "gym-wide; it does not copy pricing to other plans. Use POST …/offers/replicate/ "
+        "to apply the same deal to other durations in one transaction."
     ),
-    value={
-        "name": "Opening — free admission",
-        "starts_on": "2026-11-01",
-        "ends_on": "2026-12-31",
-        "waive_admission": True,
-        "extra_discount_type": "percent",
-        "extra_discount_value": 10,
-        "max_redemptions": 50,
-        "limit_scope": "gym",
-        "is_active": True,
-    },
+    value=_OFFER_BODY,
     request_only=True,
 )
 
@@ -67,25 +141,85 @@ _OFFER_CREATE_OFFER_SCOPE_EXAMPLE = OpenApiExample(
     request_only=True,
 )
 
+_OFFER_CREATE_RESPONSE = OpenApiExample(
+    "Offer created",
+    value=_OFFER_RESPONSE,
+    response_only=True,
+    status_codes=["201"],
+)
+
+_OFFER_PATCH_FULL_REQUEST = OpenApiExample(
+    "Update opening offer",
+    summary="Full field update on a single plan's offer. Multi-plan apply uses replicate.",
+    value={
+        "name": "Opening Offer",
+        "starts_on": "2026-12-03",
+        "ends_on": "2026-12-20",
+        "waive_admission": True,
+        "extra_discount_type": "none",
+        "extra_discount_value": 0,
+        "max_redemptions": 20,
+        "limit_scope": "gym",
+        "is_active": True,
+    },
+    request_only=True,
+)
+
+_OFFER_PATCH_DEACTIVATE_REQUEST = OpenApiExample(
+    "Deactivate offer",
+    value={"is_active": False},
+    request_only=True,
+)
+
+_OFFER_PATCH_RESPONSE = OpenApiExample(
+    "Offer updated",
+    value={
+        "id": _OFFER_ID,
+        "plan_id": "11111111-1111-1111-1111-111111111111",
+        "name": "Opening Offer",
+        "starts_on": "2026-12-03",
+        "ends_on": "2026-12-20",
+        "waive_admission": True,
+        "extra_discount_type": "none",
+        "extra_discount_value": 0,
+        "max_redemptions": 20,
+        "limit_scope": "gym",
+        "is_active": True,
+        "redeemed_count": 0,
+        "remaining": 20,
+        "admission_waived": True,
+    },
+    response_only=True,
+    status_codes=["200"],
+)
+
 _OFFER_REPLICATE_EXAMPLE = OpenApiExample(
     "Replicate offer to all other plans",
     summary=(
         "One transactional call: upsert on the path plan, then create the same "
         "writable fields on every other plan (or explicit target_plan_ids)."
     ),
-    value={
-        "name": "Opening — free admission",
-        "starts_on": "2026-11-01",
-        "ends_on": "2026-12-31",
-        "waive_admission": True,
-        "extra_discount_type": "percent",
-        "extra_discount_value": 10,
-        "max_redemptions": 50,
-        "limit_scope": "gym",
-        "is_active": True,
-        "apply_to": "all_other_plans",
-    },
+    value={**_OFFER_BODY, "apply_to": "all_other_plans"},
     request_only=True,
+)
+
+_OFFER_REPLICATE_RESPONSE = OpenApiExample(
+    "Offers replicated",
+    value={
+        "offers": [
+            _OFFER_RESPONSE,
+            {
+                "id": _OTHER_OFFER_ID,
+                "plan_id": _OTHER_PLAN_ID,
+                **_OFFER_BODY,
+                "redeemed_count": 0,
+                "remaining": 50,
+                "admission_waived": True,
+            },
+        ]
+    },
+    response_only=True,
+    status_codes=["201", "200"],
 )
 
 
@@ -102,7 +236,7 @@ def _plan_method_permissions(mapping):
         # Use PlanSerializer in the schema — payments also exports PlanInput.
         request=PlanSerializer,
         responses={201: PlanSerializer},
-        examples=[_PLAN_CREATE_EXAMPLE],
+        examples=[_PLAN_CREATE_REQUEST, _PLAN_CREATE_RESPONSE],
     )
 )
 class PlanList(generics.ListCreateAPIView):
@@ -123,7 +257,11 @@ class PlanList(generics.ListCreateAPIView):
 
 
 @extend_schema_view(
-    patch=extend_schema(request=PlanSerializer, responses=PlanSerializer),
+    patch=extend_schema(
+        request=PlanSerializer,
+        responses=PlanSerializer,
+        examples=[_PLAN_PATCH_REQUEST, _PLAN_PATCH_RESPONSE],
+    ),
 )
 class PlanDetail(generics.GenericAPIView):
     serializer_class = PlanSerializer
@@ -176,7 +314,11 @@ class MemberPlanDetail(generics.RetrieveAPIView):
     post=extend_schema(
         request=OfferInput,
         responses={201: OfferSerializer},
-        examples=[_OFFER_CREATE_GYM_EXAMPLE, _OFFER_CREATE_OFFER_SCOPE_EXAMPLE],
+        examples=[
+            _OFFER_CREATE_GYM_EXAMPLE,
+            _OFFER_CREATE_OFFER_SCOPE_EXAMPLE,
+            _OFFER_CREATE_RESPONSE,
+        ],
         description=(
             "Create a special offer on this plan. Pricing/waiver apply only to this "
             "plan_id. limit_scope controls first-N seat counting (offer|plan|gym), not "
@@ -204,6 +346,21 @@ class OfferList(generics.ListCreateAPIView):
         return Response(OfferSerializer(obj).data, status=201)
 
 
+@extend_schema_view(
+    patch=extend_schema(
+        request=OfferInput,
+        responses={200: OfferSerializer},
+        examples=[
+            _OFFER_PATCH_FULL_REQUEST,
+            _OFFER_PATCH_DEACTIVATE_REQUEST,
+            _OFFER_PATCH_RESPONSE,
+        ],
+        description=(
+            "Update one offer on this plan. Partial bodies are allowed. To apply the "
+            "same fields to other durations, use POST …/offers/replicate/ with offer_id."
+        ),
+    )
+)
 class OfferDetail(generics.GenericAPIView):
     serializer_class = OfferSerializer
     get_permissions = _plan_method_permissions(
@@ -237,7 +394,7 @@ class OfferReplicate(APIView):
         tags=["plans"],
         request=OfferReplicateInput,
         responses={201: OfferReplicateOutput, 200: OfferReplicateOutput},
-        examples=[_OFFER_REPLICATE_EXAMPLE],
+        examples=[_OFFER_REPLICATE_EXAMPLE, _OFFER_REPLICATE_RESPONSE],
         description=(
             "Atomic apply-to-other-plans: upsert the offer on this plan "
             "(create, or update when offer_id is set) and create the same writable "

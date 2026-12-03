@@ -274,6 +274,20 @@ api = [
             handler=lambda r, d: member.save_profile(r.user, d, complete=True),
             request=ProfileInput,
             permission=MemberOnly,
+        
+            examples=[
+                OpenApiExample(
+                    "Complete profile",
+                    value={
+                        "full_name": "Test Member",
+                        "emergency_name": "Test Parent",
+                        "emergency_relationship": "parent",
+                        "emergency_phone_e164": "+8801812345678",
+                        "blood_group": "O+",
+                    },
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -284,6 +298,14 @@ api = [
             handler=lambda r, d: member.change_phone(r.user, d["phone_proof_token"]),
             request=auth_s.ProofInput,
             permission=MemberOnly,
+        
+            examples=[
+                OpenApiExample(
+                    "Change phone with proof",
+                    value={"phone_proof_token": "<phone-proof-token>"},
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -315,6 +337,14 @@ api = [
             handler=lambda r, d: member.link_google(r.user, d["id_token"]),
             request=auth_s.GoogleInput,
             permission=MemberOnly,
+        
+            examples=[
+                OpenApiExample(
+                    "Link Google id_token",
+                    value={"id_token": "<firebase-or-google-id-token>"},
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -375,6 +405,14 @@ api = [
             request=MonthInput,
             permission=MemberOnly,
             parameters=query_parameters("year", "month"),
+        
+            examples=[
+                OpenApiExample(
+                    "Month attendance query",
+                    value={"year": 2026, "month": 12},
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -386,6 +424,18 @@ api = [
             method="post",
             request=MemberSessionAdjustInput,
             permission=MemberOnly,
+        
+            examples=[
+                OpenApiExample(
+                    "Adjust session duration",
+                    value={
+                        "date": "2026-12-03",
+                        "action": "adjust_duration",
+                        "duration_minutes": 60,
+                    },
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -470,6 +520,14 @@ api = [
             response=MemberCashPaymentRequestSerializer(many=True),
             permission=MemberOnly,
             parameters=query_parameters("status"),
+        
+            examples=[
+                OpenApiExample(
+                    "Filter by status",
+                    value={"status": "pending"},
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -530,6 +588,18 @@ api = [
             request=IPNInput,
             authentication=[],
             throttle_public=False,
+        
+            examples=[
+                OpenApiExample(
+                    "SSLCommerz IPN",
+                    value={
+                        "tran_id": "GYMP123456",
+                        "val_id": "validated-order",
+                        "status": "VALID",
+                    },
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -567,6 +637,18 @@ api = [
             authentication=[DeviceAuthentication],
             throttle_public=False,
             tags=["attendance"],
+        
+            examples=[
+                OpenApiExample(
+                    "Device check-out",
+                    value={
+                        "member_id": "PF-0001",
+                        "source": "device",
+                        "checked_in_at": None,
+                    },
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -596,6 +678,17 @@ api = [
             authentication=[DeviceAuthentication],
             throttle_public=False,
             tags=["device"],
+        
+            examples=[
+                OpenApiExample(
+                    "Export vault",
+                    value={
+                        "bridge_device_id": "bridge-1",
+                        "include_staff": True,
+                    },
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -614,6 +707,19 @@ api = [
             authentication=[DeviceAuthentication],
             throttle_public=False,
             tags=["device"],
+        
+            examples=[
+                OpenApiExample(
+                    "Vault sync ack",
+                    value={
+                        "bridge_device_id": "bridge-1",
+                        "member_ids": ["PF-0001"],
+                        "staff_ids": [],
+                        "failures": [],
+                    },
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -630,6 +736,17 @@ api = [
             authentication=[DeviceAuthentication],
             throttle_public=False,
             tags=["device"],
+        
+            examples=[
+                OpenApiExample(
+                    "Vault bulk push",
+                    value={
+                        "bridge_device_id": "bridge-1",
+                        "member_ids": ["PF-0001"],
+                    },
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -664,6 +781,19 @@ api = [
             authentication=[DeviceAuthentication],
             throttle_public=False,
             tags=["device"],
+        
+            examples=[
+                OpenApiExample(
+                    "Bridge heartbeat",
+                    value={
+                        "bridge_device_id": "bridge-1",
+                        "online": True,
+                        "name": "Front desk",
+                        "user_count": 12,
+                    },
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -679,6 +809,14 @@ api = [
             throttle_public=False,
             tags=["device"],
             parameters=query_parameters("bridge_device_id", "limit", "wait"),
+        
+            examples=[
+                OpenApiExample(
+                    "Claim jobs query",
+                    value={"bridge_device_id": "bridge-1", "limit": 10},
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -706,6 +844,14 @@ api = [
             authentication=[DeviceAuthentication],
             throttle_public=False,
             tags=["device"],
+        
+            examples=[
+                OpenApiExample(
+                    "Job succeeded",
+                    value={"status": "succeeded", "result": {}},
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path("admin/members/", AdminMemberList.as_view()),
@@ -718,6 +864,14 @@ api = [
             handler=lambda r, d, pk: member.admin_link_phone(r.user, member.get_member(pk), d),
             request=auth_s.VerifyInput,
             permission=StaffPermission("members.update"),
+        
+            examples=[
+                OpenApiExample(
+                    "Link member phone",
+                    value={"phone_proof_token": "<phone-proof-token>"},
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -730,6 +884,14 @@ api = [
             ),
             request=FingerprintInput,
             permission=StaffPermission("members.update"),
+        
+            examples=[
+                OpenApiExample(
+                    "Set fingerprint status",
+                    value={"fingerprint_status": "ready"},
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -804,6 +966,14 @@ api = [
             ),
             request=EnrollInteractiveInput,
             permission=StaffPermission("members.update"),
+        
+            examples=[
+                OpenApiExample(
+                    "Interactive enroll",
+                    value={"finger_id": 0},
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -836,6 +1006,14 @@ api = [
             request=PlanInput,
             permission=StaffPermission("members.update"),
             parameters=query_parameters("plan_id"),
+        
+            examples=[
+                OpenApiExample(
+                    "Cash preview",
+                    value={"plan_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6"},
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -850,6 +1028,14 @@ api = [
             request=PlanInput,
             permission=StaffPermission("members.update"),
             status=201,
+        
+            examples=[
+                OpenApiExample(
+                    "Receive cash",
+                    value={"plan_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6"},
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -867,6 +1053,14 @@ api = [
             response=CashPaymentRequestSerializer(many=True),
             permission=StaffPermission("cash_requests.view"),
             parameters=query_parameters("status"),
+        
+            examples=[
+                OpenApiExample(
+                    "Pending cash requests",
+                    value={"status": "pending"},
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -1008,6 +1202,14 @@ api = [
             ),
             request=EnrollInteractiveInput,
             permission=SuperOnly,
+        
+            examples=[
+                OpenApiExample(
+                    "Staff interactive enroll",
+                    value={"finger_id": 0},
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -1070,6 +1272,23 @@ api = [
             method="put",
             request=WeekInput,
             permission=StaffPermission("gym_hours.update"),
+        
+            examples=[
+                OpenApiExample(
+                    "Update week hours",
+                    value={
+                        "week": [
+                            {
+                                "weekday": 1,
+                                "is_open": True,
+                                "open_time": "06:00",
+                                "close_time": "23:00",
+                            }
+                        ]
+                    },
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path("admin/gym-hours/holidays/", HolidayList.as_view()),
@@ -1086,6 +1305,14 @@ api = [
             parameters=query_parameters(
                 "range", "date", "from", "to", "dates", "member_id", "channel", "limit"
             ),
+        
+            examples=[
+                OpenApiExample(
+                    "Revenue this month",
+                    value={"range": "this_month"},
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -1098,6 +1325,14 @@ api = [
             request=ReportDateQuery,
             permission=StaffPermission("reports.view"),
             parameters=query_parameters("range", "date", "from", "to", "dates"),
+        
+            examples=[
+                OpenApiExample(
+                    "Cash vs online this month",
+                    value={"range": "this_month"},
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -1110,6 +1345,14 @@ api = [
             request=ChannelDateQuery,
             permission=StaffPermission("reports.view"),
             parameters=query_parameters("range", "date", "from", "to", "dates", "channel"),
+        
+            examples=[
+                OpenApiExample(
+                    "Member collections",
+                    value={"range": "this_month", "channel": "all"},
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -1122,6 +1365,14 @@ api = [
             request=ReportDateQuery,
             permission=StaffPermission("reports.view"),
             parameters=query_parameters("range", "date", "from", "to", "dates"),
+        
+            examples=[
+                OpenApiExample(
+                    "Revenue vs expense",
+                    value={"range": "this_month"},
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -1134,6 +1385,14 @@ api = [
             request=MembershipStatusQuery,
             permission=StaffPermission("reports.view"),
             parameters=query_parameters("within_days"),
+        
+            examples=[
+                OpenApiExample(
+                    "Membership status window",
+                    value={"within_days": 30},
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -1146,6 +1405,14 @@ api = [
             request=ReportDateQuery,
             permission=StaffPermission("reports.view"),
             parameters=query_parameters("range", "date", "from", "to", "dates"),
+        
+            examples=[
+                OpenApiExample(
+                    "Expenses by admin",
+                    value={"range": "this_month"},
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -1158,6 +1425,14 @@ api = [
             request=ReportDateQuery,
             permission=StaffPermission("reports.view"),
             parameters=query_parameters("range", "date", "from", "to", "dates"),
+        
+            examples=[
+                OpenApiExample(
+                    "Admission report",
+                    value={"range": "this_month"},
+                    request_only=True,
+                ),
+            ],
         ),
     ),
     path(
@@ -1170,6 +1445,14 @@ api = [
             request=ChannelDateQuery,
             permission=StaffPermission("reports.view"),
             parameters=query_parameters("range", "date", "from", "to", "dates", "channel"),
+        
+            examples=[
+                OpenApiExample(
+                    "Plan mix",
+                    value={"range": "this_month", "channel": "all"},
+                    request_only=True,
+                ),
+            ],
         ),
     ),
 ]

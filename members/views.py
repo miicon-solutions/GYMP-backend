@@ -1,5 +1,5 @@
 from django.db.models import Q
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiExample, extend_schema
 from rest_framework import generics, serializers
 from rest_framework.response import Response
 
@@ -8,6 +8,49 @@ from core.api import MemberOnly, StaffPermission, SuperOnly
 from members import services
 from members.models import MemberProfile
 from members.serializers import AdminMemberOutput, ProfileInput, ProfileOutput
+
+_MEMBER_ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+
+_PROFILE_PUT_REQUEST = OpenApiExample(
+    "Complete profile",
+    value={
+        "full_name": "Rahim Uddin",
+        "emergency_name": "Karim Uddin",
+        "emergency_relationship": "parent",
+        "emergency_phone_e164": "+8801712345678",
+        "blood_group": "B+",
+        "height_cm": "175.0",
+        "weight_kg": "72.50",
+        "age": 28,
+        "sex": "male",
+    },
+    request_only=True,
+)
+
+_PROFILE_PUT_RESPONSE = OpenApiExample(
+    "Profile saved",
+    value={
+        "id": _MEMBER_ID,
+        "member_id": "PF-0001",
+        "phone_e164": "+8801712345678",
+        "full_name": "Rahim Uddin",
+        "email": None,
+        "signed_in_with_google": False,
+        "profile_complete": True,
+        "membership_status": "active",
+        "emergency_name": "Karim Uddin",
+        "emergency_relationship": "parent",
+        "emergency_phone_e164": "+8801712345678",
+        "blood_group": "B+",
+        "height_cm": "175.0",
+        "weight_kg": "72.50",
+        "age": 28,
+        "sex": "male",
+        "photo_url": None,
+    },
+    response_only=True,
+    status_codes=["200"],
+)
 
 
 class ProfileView(generics.GenericAPIView):
@@ -18,7 +61,11 @@ class ProfileView(generics.GenericAPIView):
     def get(self, request):
         return Response(services.profile_data(request.user))
 
-    @extend_schema(request=ProfileInput, responses=ProfileOutput)
+    @extend_schema(
+        request=ProfileInput,
+        responses=ProfileOutput,
+        examples=[_PROFILE_PUT_REQUEST, _PROFILE_PUT_RESPONSE],
+    )
     def put(self, request):
         data = ProfileInput(data=request.data)
         data.is_valid(raise_exception=True)

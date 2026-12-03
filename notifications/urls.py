@@ -1,5 +1,5 @@
 from django.urls import path
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiExample, extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -20,6 +20,41 @@ from notifications.views import (
     AnnouncementResendPush,
     AnnouncementResendSms,
     OpsAlertSettingsView,
+)
+
+_FCM_TOKEN = "fcm-device-token-example-abc123"
+
+_FCM_REGISTER_REQUEST = OpenApiExample(
+    "Register Android device",
+    value={
+        "token": _FCM_TOKEN,
+        "platform": "android",
+        "language": "bn",
+    },
+    request_only=True,
+)
+
+_FCM_REGISTER_RESPONSE = OpenApiExample(
+    "Device registered",
+    value={
+        "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        "platform": "android",
+    },
+    response_only=True,
+    status_codes=["200"],
+)
+
+_FCM_UNREGISTER_REQUEST = OpenApiExample(
+    "Unregister device",
+    value={"token": _FCM_TOKEN},
+    request_only=True,
+)
+
+_FCM_UNREGISTER_RESPONSE = OpenApiExample(
+    "Device unregistered",
+    value={"deleted": 1},
+    response_only=True,
+    status_codes=["200"],
 )
 
 
@@ -45,6 +80,7 @@ class FcmDeviceView(APIView):
         responses={200: FcmDeviceRegisteredOutput},
         tags=["notifications"],
         operation_id="member_devices_fcm_register",
+        examples=[_FCM_REGISTER_REQUEST, _FCM_REGISTER_RESPONSE],
     )
     def post(self, request):
         serializer = FcmDeviceInput(data=request.data)
@@ -63,6 +99,7 @@ class FcmDeviceView(APIView):
         responses={200: FcmDeviceDeletedOutput},
         tags=["notifications"],
         operation_id="member_devices_fcm_unregister",
+        examples=[_FCM_UNREGISTER_REQUEST, _FCM_UNREGISTER_RESPONSE],
     )
     def delete(self, request):
         serializer = FcmDeviceDeleteInput(data=request.data)

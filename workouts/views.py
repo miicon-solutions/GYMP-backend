@@ -1,7 +1,7 @@
 from django.db.models import Count, Prefetch, Q
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import filters, generics, mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
@@ -25,6 +25,80 @@ from workouts.serializers import (
     WorkoutSessionUpdateSerializer,
 )
 
+_UUID = "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+
+_START_SESSION_EXAMPLE = OpenApiExample(
+    "Start session from routine",
+    value={
+        "routine_id": _UUID,
+        "title": "Push Day A",
+        "notes": "Felt strong after warm-up.",
+    },
+    request_only=True,
+)
+
+_LOG_SET_EXAMPLE = OpenApiExample(
+    "Log working set",
+    value={
+        "exercise_id": _UUID,
+        "set_number": 1,
+        "set_type": "working",
+        "weight": 80,
+        "weight_unit": "kg",
+        "reps": 8,
+        "rpe": 7.5,
+    },
+    request_only=True,
+)
+
+_COMPLETE_SESSION_EXAMPLE = OpenApiExample(
+    "Complete session with notes",
+    value={"notes": "Hit all target sets. Left shoulder felt tight on OHP."},
+    request_only=True,
+)
+
+_EXERCISE_EXAMPLE = OpenApiExample(
+    "Create custom exercise",
+    value={
+        "name": "Bulgarian Split Squat",
+        "muscle_group": "legs",
+        "target_vector": "quads",
+        "category": "strength",
+        "tracking_type": "reps",
+        "youtube_links": [
+            {"title": "Tutorial", "url": "https://www.youtube.com/watch?v=2C-uNgKwPLE"}
+        ],
+    },
+    request_only=True,
+)
+
+_ROUTINE_EXAMPLE = OpenApiExample(
+    "Create push routine",
+    value={
+        "title": "Push Hypertrophy A",
+        "description": "Chest, shoulders, triceps.",
+        "estimated_duration_minutes": 60,
+        "focus_tag": "hypertrophy",
+        "split_category": "push",
+        "items": [
+            {
+                "exercise_id": _UUID,
+                "order": 1,
+                "target_sets": 4,
+                "target_reps_range": "8-12",
+                "rest_protocol_seconds": 90,
+            }
+        ],
+    },
+    request_only=True,
+)
+
+_SESSION_PATCH_EXAMPLE = OpenApiExample(
+    "Rename session",
+    value={"title": "Push Day A (edited)", "notes": "Skipped last fly set."},
+    request_only=True,
+)
+
 OWNER_WRITE_ACTIONS = {"update", "partial_update", "destroy"}
 
 
@@ -38,6 +112,18 @@ class MemberScopedMixin:
         return queryset_factory(self.request.user)
 
 
+@extend_schema_view(
+    create=extend_schema(
+        request=ExerciseSerializer,
+        responses={201: ExerciseSerializer},
+        examples=[_EXERCISE_EXAMPLE],
+    ),
+    partial_update=extend_schema(
+        request=ExerciseSerializer,
+        responses=ExerciseSerializer,
+        examples=[_EXERCISE_EXAMPLE],
+    ),
+)
 class ExerciseViewSet(MemberScopedMixin, viewsets.ModelViewSet):
     """System exercises plus custom exercises. Staff can create, edit, or delete any exercise."""
 
@@ -70,6 +156,18 @@ class ExerciseViewSet(MemberScopedMixin, viewsets.ModelViewSet):
             serializer.save(created_by=self.request.user, is_custom=True)
 
 
+@extend_schema_view(
+    create=extend_schema(
+        request=RoutineSerializer,
+        responses={201: RoutineSerializer},
+        examples=[_ROUTINE_EXAMPLE],
+    ),
+    partial_update=extend_schema(
+        request=RoutineSerializer,
+        responses=RoutineSerializer,
+        examples=[_ROUTINE_EXAMPLE],
+    ),
+)
 class RoutineViewSet(MemberScopedMixin, viewsets.ModelViewSet):
     """Predefined protocols and custom routines. Staff can manage all routines."""
 
@@ -106,6 +204,18 @@ class RoutineViewSet(MemberScopedMixin, viewsets.ModelViewSet):
             serializer.save(created_by=self.request.user, is_predefined=False)
 
 
+@extend_schema_view(
+    partial_update=extend_schema(
+        request=WorkoutSessionUpdateSerializer,
+        responses=WorkoutSessionSerializer,
+        examples=[_SESSION_PATCH_EXAMPLE],
+    ),
+    update=extend_schema(
+        request=WorkoutSessionUpdateSerializer,
+        responses=WorkoutSessionSerializer,
+        examples=[_SESSION_PATCH_EXAMPLE],
+    ),
+)
 class WorkoutSessionViewSet(
     MemberScopedMixin,
     mixins.UpdateModelMixin,
@@ -146,7 +256,11 @@ class WorkoutSessionViewSet(
     def _detail(self, session, code=status.HTTP_200_OK):
         return Response(WorkoutSessionSerializer(self.get_queryset().get(pk=session.pk)).data, code)
 
-    @extend_schema(request=StartSessionInput, responses={201: WorkoutSessionSerializer})
+    @extend_schema(
+        request=StartSessionInput,
+        responses={201: WorkoutSessionSerializer},
+        examples=[_START_SESSION_EXAMPLE],
+    )
     @action(detail=False, methods=["post"])
     def start(self, request):
         data = StartSessionInput(data=request.data, context={"request": request})
@@ -167,7 +281,11 @@ class WorkoutSessionViewSet(
             return Response({"detail": "No workout in progress."}, status=404)
         return Response(WorkoutSessionSerializer(session).data)
 
-    @extend_schema(request=LogSetInput, responses={201: LogSetOutput})
+    @extend_schema(
+        request=LogSetInput,
+        responses={201: LogSetOutput},
+        examples=[_LOG_SET_EXAMPLE],
+    )
     @action(detail=True, methods=["post"], url_path="log-set")
     def log_set(self, request, pk=None):
         data = LogSetInput(data=request.data, context={"request": request})
@@ -187,7 +305,11 @@ class WorkoutSessionViewSet(
             raise PermissionDenied("You can only remove sets on your own sessions.")
         return self._detail(services.delete_set(session_obj.user, pk, set_id))
 
-    @extend_schema(request=CompleteSessionInput, responses=WorkoutSessionSerializer)
+    @extend_schema(
+        request=CompleteSessionInput,
+        responses=WorkoutSessionSerializer,
+        examples=[_COMPLETE_SESSION_EXAMPLE],
+    )
     @action(detail=True, methods=["post"])
     def complete(self, request, pk=None):
         session_obj = get_object_or_404(WorkoutSession, pk=pk)

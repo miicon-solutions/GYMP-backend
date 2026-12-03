@@ -34,6 +34,9 @@ remove-of-playing advance the player. Gym playlist enqueue also does not auto-pl
 `POST|PATCH /settings/` — `is_enabled`, `require_approval` (default **true**),
 `max_songs_per_user` (1–10). Staff adds always skip the inbox.
 
+OpenAPI examples cover queue add/report/block/playback/reorder/complete, settings,
+and gym playlist enqueue for Scalar Try-it.
+
 ## 18+ filter
 
 Always on for search, add, and approve (title/channel heuristics + YouTube age badges).
