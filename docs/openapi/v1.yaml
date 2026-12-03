@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: GYMP API
-  version: 1.0.7
+  version: 1.0.10
   description: GYMP membership platform API. Use feature packs at `/docs/features/{feature}/`
     or filtered OpenAPI at `/openapi/v1/{feature}.yaml` to wire one feature at a time.
 paths:
@@ -1223,6 +1223,17 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Plan'
+            examples:
+              CreateQuarterlyPlan:
+                value:
+                  name: Quarterly
+                  duration_months: 3
+                  monthly_rate_taka: 1500
+                  admission_fee_taka: 1000
+                  discount_type: amount
+                  discount_value: 500
+                  is_active: true
+                summary: Create quarterly plan
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/Plan'
@@ -1256,13 +1267,13 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PatchedPlanInput'
+              $ref: '#/components/schemas/PatchedPlan'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/PatchedPlanInput'
+              $ref: '#/components/schemas/PatchedPlan'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/PatchedPlanInput'
+              $ref: '#/components/schemas/PatchedPlan'
       security:
       - bearerAuth: []
       - jwtAuth: []
@@ -1338,6 +1349,10 @@ paths:
           description: ''
     post:
       operationId: api_v1_admin_plans_offers_create
+      description: Create a special offer on this plan. Pricing/waiver apply only
+        to this plan_id. limit_scope controls first-N seat counting (offer|plan|gym),
+        not cross-plan fan-out. Clients that need the same deal on every duration
+        POST once per plan — see docs/features/plans.md.
       parameters:
       - in: path
         name: id
@@ -1351,13 +1366,40 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Offer'
+              $ref: '#/components/schemas/OfferInput'
+            examples:
+              LimitedOffer(gymSeatScope):
+                value:
+                  name: Opening — free admission
+                  starts_on: '2026-11-01'
+                  ends_on: '2026-12-31'
+                  waive_admission: true
+                  extra_discount_type: percent
+                  extra_discount_value: 10
+                  max_redemptions: 50
+                  limit_scope: gym
+                  is_active: true
+                summary: Creates an offer on THIS plan only. limit_scope=gym shares
+                  first-N seats gym-wide; it does not copy pricing to other plans.
+                  To put the same deal on every duration, POST once per plan (client
+                  fan-out).
+              LimitedOffer(per-offerSeats):
+                value:
+                  name: Plan-only opening
+                  starts_on: '2026-11-01'
+                  ends_on: '2026-12-31'
+                  waive_admission: true
+                  max_redemptions: 50
+                  limit_scope: offer
+                  is_active: true
+                summary: Seats burn only for paid first joins linked to this offer
+                  id.
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/Offer'
+              $ref: '#/components/schemas/OfferInput'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/Offer'
+              $ref: '#/components/schemas/OfferInput'
         required: true
       security:
       - bearerAuth: []
@@ -9210,6 +9252,8 @@ components:
           - payment_received
           - cash_request
           - cash_request_rejected
+          - cash_request_accepted
+          - cash_request_staff_rejected
           - membership_activated
           - fingerprint_ready
           - membership_expiring
@@ -9220,12 +9264,18 @@ components:
           - music_request
           - music_request_approved
           - music_request_rejected
+          - music_request_staff_approved
+          - music_request_staff_rejected
           type: string
           description: '* `payment_received` - payment_received
 
             * `cash_request` - cash_request
 
             * `cash_request_rejected` - cash_request_rejected
+
+            * `cash_request_accepted` - cash_request_accepted
+
+            * `cash_request_staff_rejected` - cash_request_staff_rejected
 
             * `membership_activated` - membership_activated
 
@@ -9245,8 +9295,12 @@ components:
 
             * `music_request_approved` - music_request_approved
 
-            * `music_request_rejected` - music_request_rejected'
-          x-spec-enum-id: fdf647cc1d2ed65e
+            * `music_request_rejected` - music_request_rejected
+
+            * `music_request_staff_approved` - music_request_staff_approved
+
+            * `music_request_staff_rejected` - music_request_staff_rejected'
+          x-spec-enum-id: 1c4267a5260c3d29
           readOnly: true
         title_key:
           type: string
@@ -9894,6 +9948,83 @@ components:
       - $ref: '#/components/schemas/TokenOutput'
       - $ref: '#/components/schemas/ProofOutput'
     Offer:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        plan_id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 200
+        starts_on:
+          type: string
+          format: date
+        ends_on:
+          type: string
+          format: date
+        waive_admission:
+          type: boolean
+        extra_discount_type:
+          enum:
+          - none
+          - amount
+          - percent
+          type: string
+          description: '* `none` - none
+
+            * `amount` - amount
+
+            * `percent` - percent'
+          x-spec-enum-id: d48bf11704ebb1fb
+        extra_discount_value:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        max_redemptions:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        limit_scope:
+          enum:
+          - offer
+          - plan
+          - gym
+          type: string
+          description: '* `offer` - offer
+
+            * `plan` - plan
+
+            * `gym` - gym'
+          x-spec-enum-id: 4033ce37acf34a8d
+        is_active:
+          type: boolean
+        redeemed_count:
+          type: integer
+          readOnly: true
+          nullable: true
+        remaining:
+          type: integer
+          readOnly: true
+          nullable: true
+        admission_waived:
+          type: boolean
+          readOnly: true
+      required:
+      - admission_waived
+      - ends_on
+      - id
+      - name
+      - plan_id
+      - redeemed_count
+      - remaining
+      - starts_on
+    OfferInput:
       type: object
       properties:
         id:
@@ -10960,9 +11091,8 @@ components:
         admission_waived:
           type: boolean
           readOnly: true
-    PatchedPlanInput:
+    PatchedPlan:
       type: object
-      description: Writable plan fields; computed values cannot be supplied by clients.
       properties:
         id:
           type: string
