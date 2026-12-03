@@ -222,31 +222,43 @@ Content-Type: application/json
 
 `DELETE …/offers/{offer_id}/` → **204** empty body.
 
-## Client fan-out: “Apply to other plans” (not an API field)
+## Replicate: “Apply to other plans” (one call)
 
-There is **no** backend flag or endpoint for “apply to other plans.” Admin UIs
-(e.g. GYMP-mobile offer form toggle) that need the same deal on every duration
-must call `POST /api/v1/admin/plans/{id}/offers/` **once per plan**, copying the
-same writable fields (`name`, dates, waive, extra discount, `max_redemptions`,
-`limit_scope`, `is_active`). Each plan gets its own offer row and `id`.
+Prefer **`POST /api/v1/admin/plans/{id}/offers/replicate/`** when the same deal
+must land on multiple durations. This is independent of `limit_scope` (seats
+only): pricing/waiver still need one offer **row per plan**.
 
-This is independent of `limit_scope`:
+| Method | Path | Permission |
+|---|---|---|
+| `POST` | `/api/v1/admin/plans/{id}/offers/replicate/` | `plans.create` (+ `plans.update` when `offer_id` is set) |
 
-| UI toggle | API calls | Pricing on other plans | Seats |
-|---|---|---|---|
-| Apply **off** + `limit_scope=gym` | 1 POST on current plan | other plans unchanged | gym-wide count for that one offer |
-| Apply **on** + `limit_scope=gym` | N POSTs (one per plan) | every plan shows the deal | each row’s `remaining` uses gym-wide first-join counting |
-| Apply **on** + `limit_scope=offer` | N POSTs | every plan shows the deal | **independent** seat pools per offer row |
+Writable offer fields (same as create) plus:
 
-### Sample — apply on (three plans)
+| Field | Notes |
+|---|---|
+| `offer_id` | Optional. When set, **update** that offer on the path plan; otherwise **create** on the path plan. |
+| `apply_to` | `all_other_plans` — create on every plan except the path plan |
+| `target_plan_ids` | Explicit UUID list (must not include the path plan). Required unless `apply_to` is set |
 
-Staff creates the opening deal on Monthly, Quarterly, and Yearly. Same JSON body
-each time; only the path `{id}` changes:
+Server locks all involved plans, validates amount discounts against the
+**smallest** period among source + targets, checks overlaps per plan, and
+commits **atomically** (a mid-list **409** rolls back the source upsert too).
+
+Response: `{ "offers": [ … ] }` — source first, then targets (longest duration
+first). Status **201** when the source row was created, **200** when
+`offer_id` updated the source.
+
+| UI / client | API |
+|---|---|
+| Apply **off** | `POST/PATCH …/offers/` on the current plan only |
+| Apply **on** (create) | `POST …/offers/replicate/` with `apply_to=all_other_plans` (no `offer_id`) |
+| Apply **on** (edit) | `POST …/offers/replicate/` with `offer_id` + `apply_to` or `target_plan_ids` |
+
+### Sample — replicate to all other plans
 
 ```http
-POST /api/v1/admin/plans/11111111-1111-1111-1111-111111111111/offers/
-POST /api/v1/admin/plans/33333333-3333-3333-3333-333333333333/offers/
-POST /api/v1/admin/plans/44444444-4444-4444-4444-444444444444/offers/
+POST /api/v1/admin/plans/11111111-1111-1111-1111-111111111111/offers/replicate/
+Authorization: Bearer <staff_access_token>
 Content-Type: application/json
 
 {
@@ -258,18 +270,51 @@ Content-Type: application/json
   "extra_discount_value": 10,
   "max_redemptions": 50,
   "limit_scope": "gym",
-  "is_active": true
+  "is_active": true,
+  "apply_to": "all_other_plans"
 }
 ```
 
-Each response is a distinct offer (`id` + `plan_id` differ). Calls are sequential
-and not transactional: if a later plan returns **409** (overlapping active
-offer), earlier creates already persist — fix or deactivate the conflicting
-offer, then retry that plan.
+```json
+{
+  "offers": [
+    {
+      "id": "22222222-2222-2222-2222-222222222222",
+      "plan_id": "11111111-1111-1111-1111-111111111111",
+      "name": "Opening — free admission",
+      "starts_on": "2026-11-01",
+      "ends_on": "2026-12-31",
+      "waive_admission": true,
+      "extra_discount_type": "percent",
+      "extra_discount_value": 10,
+      "max_redemptions": 50,
+      "limit_scope": "gym",
+      "is_active": true,
+      "redeemed_count": 0,
+      "remaining": 50,
+      "admission_waived": true
+    },
+    {
+      "id": "33333333-3333-3333-3333-333333333333",
+      "plan_id": "44444444-4444-4444-4444-444444444444",
+      "name": "Opening — free admission",
+      "starts_on": "2026-11-01",
+      "ends_on": "2026-12-31",
+      "waive_admission": true,
+      "extra_discount_type": "percent",
+      "extra_discount_value": 10,
+      "max_redemptions": 50,
+      "limit_scope": "gym",
+      "is_active": true,
+      "redeemed_count": 0,
+      "remaining": 50,
+      "admission_waived": true
+    }
+  ]
+}
+```
 
-Amount-style `extra_discount_value` must fit each plan’s period coverage; clients
-that fan out should validate against the **smallest** period among targets
-before posting.
+Legacy multi-`POST …/offers/` fan-out still works but is not transactional.
 
 ## Errors
 

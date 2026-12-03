@@ -3,11 +3,19 @@ from drf_spectacular.utils import OpenApiExample, extend_schema, extend_schema_v
 from rest_framework import generics
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from core.api import MemberOnly, StaffPermission
 from plans import services
 from plans.models import Offer, Plan
-from plans.serializers import OfferInput, OfferSerializer, PlanInput, PlanSerializer
+from plans.serializers import (
+    OfferInput,
+    OfferReplicateInput,
+    OfferReplicateOutput,
+    OfferSerializer,
+    PlanInput,
+    PlanSerializer,
+)
 
 _PLAN_CREATE_EXAMPLE = OpenApiExample(
     "Create quarterly plan",
@@ -55,6 +63,27 @@ _OFFER_CREATE_OFFER_SCOPE_EXAMPLE = OpenApiExample(
         "max_redemptions": 50,
         "limit_scope": "offer",
         "is_active": True,
+    },
+    request_only=True,
+)
+
+_OFFER_REPLICATE_EXAMPLE = OpenApiExample(
+    "Replicate offer to all other plans",
+    summary=(
+        "One transactional call: upsert on the path plan, then create the same "
+        "writable fields on every other plan (or explicit target_plan_ids)."
+    ),
+    value={
+        "name": "Opening — free admission",
+        "starts_on": "2026-11-01",
+        "ends_on": "2026-12-31",
+        "waive_admission": True,
+        "extra_discount_type": "percent",
+        "extra_discount_value": 10,
+        "max_redemptions": 50,
+        "limit_scope": "gym",
+        "is_active": True,
+        "apply_to": "all_other_plans",
     },
     request_only=True,
 )
@@ -151,8 +180,8 @@ class MemberPlanDetail(generics.RetrieveAPIView):
         description=(
             "Create a special offer on this plan. Pricing/waiver apply only to this "
             "plan_id. limit_scope controls first-N seat counting (offer|plan|gym), not "
-            "cross-plan fan-out. Clients that need the same deal on every duration POST "
-            "once per plan — see docs/features/plans.md."
+            "cross-plan fan-out. Prefer POST …/offers/replicate/ to apply the same deal "
+            "to other durations in one transaction — see docs/features/plans.md."
         ),
     )
 )
@@ -197,3 +226,41 @@ class OfferDetail(generics.GenericAPIView):
     def delete(self, request, *args, **kwargs):
         services.delete_offer(request.user, self.get_object())
         return Response(status=204)
+
+
+class OfferReplicate(APIView):
+    """Upsert one offer on the path plan and create copies on other plans."""
+
+    permission_classes = [StaffPermission("plans.create")]
+
+    @extend_schema(
+        tags=["plans"],
+        request=OfferReplicateInput,
+        responses={201: OfferReplicateOutput, 200: OfferReplicateOutput},
+        examples=[_OFFER_REPLICATE_EXAMPLE],
+        description=(
+            "Atomic apply-to-other-plans: upsert the offer on this plan "
+            "(create, or update when offer_id is set) and create the same writable "
+            "fields on every other plan (apply_to=all_other_plans) or on "
+            "target_plan_ids. Overlap or amount-discount failures roll back all rows. "
+            "Updating the source offer also requires plans.update."
+        ),
+    )
+    def post(self, request, pk):
+        data = OfferReplicateInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        values = data.validated_data
+        offer_id = values.pop("offer_id", None)
+        apply_to = values.pop("apply_to", None)
+        target_plan_ids = values.pop("target_plan_ids", [])
+        created_source = offer_id is None
+        offers = services.replicate_offer(
+            request.user,
+            get_object_or_404(Plan, pk=pk),
+            values,
+            offer_id=offer_id,
+            target_plan_ids=target_plan_ids,
+            apply_to=apply_to,
+        )
+        body = {"offers": OfferSerializer(offers, many=True).data}
+        return Response(body, status=201 if created_source else 200)
