@@ -79,7 +79,10 @@ class AdminMemberSerializer(AdminMemberOutput):
 
 class MemberSearch(serializers.Serializer):
     q = serializers.CharField(required=False, allow_blank=True, max_length=200)
-    status = serializers.ChoiceField(choices=["unpaid", "active", "expired"], required=False)
+    status = serializers.ChoiceField(
+        choices=["incomplete", "unpaid", "pending_payment", "active", "expired"],
+        required=False,
+    )
 
 
 class AdminMemberList(generics.ListAPIView):
@@ -102,7 +105,7 @@ class AdminMemberList(generics.ListAPIView):
         )
         status = data.validated_data.get("status")
         if status == "unpaid":
-            return rows.filter(membership_status__in=["none", "pending_payment"])
+            return rows.filter(membership_status="none")
         return rows.filter(membership_status=status) if status else rows
 
 

@@ -72,7 +72,7 @@ def test_demo_seed_preserves_existing_catalog_and_members(super_admin, plan, mem
     assert Plan.objects.values().get(pk=plan.pk) == original
     member.refresh_from_db()
     assert member.full_name == ""
-    assert member.member_profile.membership_status == "none"
+    assert member.member_profile.membership_status == "incomplete"
 
 
 def test_demo_seed_phone_collision_rolls_back(super_admin):
@@ -160,8 +160,14 @@ def test_public_registration_remains_unpaid_until_cash(client, staff, plan, prof
         format="json",
     )
     assert verified.status_code == 200
-    assert verified.data["member"]["membership_status"] == "none"
+    assert verified.data["member"]["membership_status"] == "incomplete"
     user = User.objects.get(pk=verified.data["member"]["id"])
+    client.force_authenticate(staff)
+    incomplete_rows = client.get(
+        "/api/v1/admin/members/", {"status": "incomplete"}
+    ).data["results"]
+    assert incomplete_rows[0]["id"] == str(user.pk)
+    assert client.get("/api/v1/admin/members/", {"status": "unpaid"}).data["results"] == []
     client.force_authenticate(user)
     saved = client.post("/api/v1/member/profile/complete/", profile_payload, format="json")
     assert saved.status_code == 200
@@ -170,6 +176,9 @@ def test_public_registration_remains_unpaid_until_cash(client, staff, plan, prof
     client.force_authenticate(staff)
     rows = client.get("/api/v1/admin/members/", {"status": "unpaid"}).data["results"]
     assert rows[0]["id"] == str(user.pk)
+    assert (
+        client.get("/api/v1/admin/members/", {"status": "incomplete"}).data["results"] == []
+    )
     paid = client.post(
         f"/api/v1/admin/members/{user.pk}/cash-payments/",
         {"plan_id": str(plan.pk)},
@@ -194,7 +203,7 @@ def test_cash_requires_complete_profile(client, staff, member, plan):
     assert not Activity.objects.exists()
 
 
-@pytest.mark.parametrize("status", ["none", "pending_payment"])
+@pytest.mark.parametrize("status", ["incomplete", "none", "pending_payment"])
 def test_unpaid_registration_cannot_check_in(client, member, status):
     profile = member.member_profile
     profile.membership_status = status
@@ -212,7 +221,12 @@ def test_unpaid_registration_cannot_check_in(client, member, status):
 def test_member_status_filter_and_search(client, staff, member, other_member):
     profile = other_member.member_profile
     profile.membership_status = "active"
+    profile.profile_complete = True
     profile.save()
+    unpaid = member.member_profile
+    unpaid.membership_status = "none"
+    unpaid.profile_complete = True
+    unpaid.save()
     client.force_authenticate(staff)
     base = "/api/v1/admin/members/"
     assert len(client.get(base).data["results"]) == 2
@@ -221,4 +235,19 @@ def test_member_status_filter_and_search(client, staff, member, other_member):
     assert (
         client.get(base, {"status": "unpaid", "q": other_member.phone_e164}).data["results"] == []
     )
+    unpaid.membership_status = "incomplete"
+    unpaid.profile_complete = False
+    unpaid.save()
+    assert (
+        client.get(base, {"status": "incomplete"}).data["results"][0]["id"] == str(member.pk)
+    )
+    assert client.get(base, {"status": "unpaid"}).data["results"] == []
+    unpaid.membership_status = "pending_payment"
+    unpaid.profile_complete = True
+    unpaid.save()
+    assert (
+        client.get(base, {"status": "pending_payment"}).data["results"][0]["id"]
+        == str(member.pk)
+    )
+    assert client.get(base, {"status": "unpaid"}).data["results"] == []
     assert client.get(base, {"status": "invalid"}).status_code == 400

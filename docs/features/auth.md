@@ -62,14 +62,14 @@ Content-Type: application/json
     "member_id": "PFT-0001",
     "phone_e164": "+8801712345678",
     "profile_complete": false,
-    "membership_status": "none"
+    "membership_status": "incomplete"
   }
 }
 ```
 
 Use code `000000` only when the server reports `dev_bypass` (local/dev). Production SMS delivers a random code.
 
-A new member’s `member_id` is a temporary id, `PFT-0001`, `PFT-0002`, and so on. The first successful online or cash payment replaces it with `PF-0001`. Later renewals keep that id. The scanner keypad uses digits-only `device_keypad_id`, not the `PF-` display id.
+A new member’s `membership_status` starts as `incomplete` until `POST …/member/profile/complete/` sets `profile_complete` and flips status to `none` (unpaid). A new member’s `member_id` is a temporary id, `PFT-0001`, `PFT-0002`, and so on. The first successful online or cash payment replaces it with `PF-0001`. Later renewals keep that id. The scanner keypad uses digits-only `device_keypad_id`, not the `PF-` display id.
 
 ## Google
 

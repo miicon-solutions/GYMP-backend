@@ -28,6 +28,7 @@ def test_member_profile_completion_validation_and_update(client, member, profile
     )
     assert good.status_code == 200
     assert good.data["profile_complete"] is True
+    assert good.data["membership_status"] == "none"
     assert good.data["photo_url"] is None
     assert client.post(url + "complete/", profile_payload, format="json").status_code == 409
     assert (

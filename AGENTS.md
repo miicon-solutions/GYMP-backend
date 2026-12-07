@@ -154,6 +154,17 @@ core/             # shared API helpers, middleware, permissions
   payment + activate/extend, frozen amount) or reject. Legacy
   `POST …/cash-payments/` auto-accepts a matching pending request.
 - Local: `OTP_DEV_BYPASS` / master code only outside `APP_ENV=prod`.
+- **Membership status** (`MemberProfile.membership_status`):
+  `incomplete` → signup, profile not finished (default; empty `full_name` OK);
+  `none` → profile complete, never paid (admin filter alias `unpaid`);
+  `pending_payment` → first cash request pending;
+  `active` → paid within term; `expired` → past `expires_on` after expiry cron.
+  Profile complete flips `incomplete` → `none`. First cash → `pending_payment`;
+  cancel/reject unpaid first cash → `none`. Payment activate → `active`.
+  Renew/change cash leave `active`/`expired` unchanged until accept.
+  Admin list: `?status=incomplete|unpaid|pending_payment|active|expired`
+  (`unpaid` maps to wire `none` only). Check-in refuses
+  `incomplete`/`none`/`pending_payment`/`expired`.
 
 ## ZKTeco / biometrics
 

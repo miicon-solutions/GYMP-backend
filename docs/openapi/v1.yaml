@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: GYMP API
-  version: 1.0.11
+  version: 1.0.13
   description: GYMP membership platform API. Use feature packs at `/docs/features/{feature}/`
     or filtered OpenAPI at `/openapi/v1/{feature}.yaml` to wire one feature at a time.
 paths:
@@ -682,13 +682,19 @@ paths:
         name: status
         schema:
           enum:
+          - incomplete
           - unpaid
+          - pending_payment
           - active
           - expired
           type: string
-          x-spec-enum-id: 218220561822c638
+          x-spec-enum-id: fb36be6d9d4ee92a
           minLength: 1
-        description: '* `unpaid` - unpaid
+        description: '* `incomplete` - incomplete
+
+          * `unpaid` - unpaid
+
+          * `pending_payment` - pending_payment
 
           * `active` - active
 
@@ -2897,7 +2903,7 @@ paths:
                       email: null
                       signed_in_with_google: false
                       profile_complete: false
-                      membership_status: none
+                      membership_status: incomplete
           description: ''
   /api/v1/auth/refresh/:
     post:
@@ -2946,7 +2952,7 @@ paths:
                       email: null
                       signed_in_with_google: false
                       profile_complete: false
-                      membership_status: none
+                      membership_status: incomplete
           description: ''
   /api/v1/auth/register/:
     post:

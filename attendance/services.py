@@ -520,7 +520,7 @@ def record_checkin(data):
         member = get_object_or_404(
             MemberProfile.objects.select_for_update(), member_id=display_id
         )
-    if member.membership_status in {"none", "pending_payment"}:
+    if member.membership_status in {"incomplete", "none", "pending_payment"}:
         raise PermissionDenied("Membership payment is required before checking in.")
     if member.membership_status == "expired":
         raise PermissionDenied("Membership has expired. Renew before checking in.")

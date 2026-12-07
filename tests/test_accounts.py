@@ -35,6 +35,7 @@ def test_onboarding_tokens_refresh_and_logout(client):
     )
     assert login.status_code == 200
     assert login.data["member"]["profile_complete"] is False
+    assert login.data["member"]["membership_status"] == "incomplete"
     assert RefreshSession.objects.get().token_hash == digest(login.data["refresh_token"])
     assert (
         client.post(

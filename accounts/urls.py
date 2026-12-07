@@ -60,7 +60,7 @@ _TOKEN_RESPONSE = [
                 "email": None,
                 "signed_in_with_google": False,
                 "profile_complete": False,
-                "membership_status": "none",
+                "membership_status": "incomplete",
             },
         },
         response_only=True,

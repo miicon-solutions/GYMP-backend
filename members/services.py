@@ -160,6 +160,8 @@ def save_profile(user, data, complete=False):
         if key != "full_name":
             setattr(p, key, value)
     p.profile_complete = True
+    if p.membership_status == "incomplete":
+        p.membership_status = "none"
     p.save()
 
     # Sync body data with FitnessProfile and auto-recalculate suggested targets (Suggestions 6 & 9)

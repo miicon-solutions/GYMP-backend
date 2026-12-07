@@ -290,6 +290,7 @@ class Command(BaseCommand):
             emergency_phone_e164="+8801777000000",
             blood_group=["A+", "B+", "O+", "Unknown"][index % 4],
             profile_complete=True,
+            membership_status="none",
         )
         self.counts["member profiles"] += 1
         joined = self.today - timedelta(days=75 if state >= 2 else index % 10)

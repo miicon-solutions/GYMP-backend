@@ -27,8 +27,11 @@ class MemberProfile(Entity):
     profile_complete = models.BooleanField(default=False)
     membership_status = models.CharField(
         max_length=20,
-        default="none",
-        choices=[(x, x) for x in ("none", "pending_payment", "active", "expired")],
+        default="incomplete",
+        choices=[
+            (x, x)
+            for x in ("incomplete", "none", "pending_payment", "active", "expired")
+        ],
     )
     plan = models.ForeignKey("plans.Plan", on_delete=models.PROTECT, null=True, blank=True)
     expires_on = models.DateField(null=True, blank=True)
@@ -49,7 +52,13 @@ class MemberProfile(Entity):
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(
-                    membership_status__in=["none", "pending_payment", "active", "expired"]
+                    membership_status__in=[
+                        "incomplete",
+                        "none",
+                        "pending_payment",
+                        "active",
+                        "expired",
+                    ]
                 ),
                 name="member_valid_status",
             ),

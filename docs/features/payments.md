@@ -54,7 +54,7 @@ Content-Type: application/json
 Kind is server-inferred from the member + `plan_id` via `cash_details`:
 `first_payment` (never paid) | `renewal` (same plan) | `plan_change` (different plan).
 
-- **First payment:** sets `membership_status=pending_payment`; cancels prior pending cash + pending `first_purchase` online sessions. Cancel/reject returns unpaid members to `none`.
+- **First payment:** requires `profile_complete` (status `none`); sets `membership_status=pending_payment`; cancels prior pending cash + pending `first_purchase` online sessions. Cancel/reject returns unpaid members to `none`. Signup status `incomplete` cannot create cash requests until profile complete.
 - **Renewal / plan change:** requires a prior paid payment and status `active` or `expired`; does **not** change membership status on create; cancels prior pending cash + pending `renew` / `change_plan` online sessions. Cancel/reject leave `active`/`expired` alone.
 
 ## Receipts
