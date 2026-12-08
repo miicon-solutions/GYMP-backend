@@ -453,6 +453,7 @@ def receive_cash(actor, member, plan_id):
         amount_taka=price["amount_taka"],
         line_items=price.get("line_items") or [],
         paid_at=timezone.now(),
+        received_by=actor,
         offer=offer_id_from_snapshot(price, first_payment=is_first),
         **payment_pricing_fields(price),
     )
@@ -625,6 +626,7 @@ def accept_cash_request(actor, request_id):
         amount_taka=amount,
         line_items=lines or [],
         paid_at=timezone.now(),
+        received_by=actor,
         offer=offer_id_from_snapshot(price, first_payment=is_first),
         **payment_pricing_fields(price),
     )

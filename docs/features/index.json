@@ -192,6 +192,7 @@
       "operations": [
         "admin_report_admission",
         "admin_report_cash_vs_online",
+        "admin_report_collections_by_admin",
         "admin_report_expenses_by_admin",
         "admin_report_member_collections",
         "admin_report_membership_status",

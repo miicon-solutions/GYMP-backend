@@ -127,6 +127,7 @@ from reporting.serializers import (
 from reporting.services import (
     admission_report,
     cash_vs_online,
+    collections_by_admin,
     expenses_by_admin,
     member_collections,
     membership_status,
@@ -1410,6 +1411,25 @@ api = [
                 OpenApiExample(
                     "Expenses by admin",
                     value={"range": "this_month"},
+                    request_only=True,
+                ),
+            ],
+        ),
+    ),
+    path(
+        "admin/reports/collections-by-admin/",
+        endpoint(
+            "admin_report_collections_by_admin",
+            response=ObjectResponse,
+            handler=lambda r, d: collections_by_admin(r.user, d),
+            method="get",
+            request=ChannelDateQuery,
+            permission=StaffPermission("reports.view"),
+            parameters=query_parameters("range", "date", "from", "to", "dates", "channel"),
+            examples=[
+                OpenApiExample(
+                    "Collections by admin",
+                    value={"range": "this_month", "channel": "all"},
                     request_only=True,
                 ),
             ],

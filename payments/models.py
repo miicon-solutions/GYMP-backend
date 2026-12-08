@@ -61,6 +61,14 @@ class Payment(Entity):
     status = models.CharField(max_length=12, default="paid")
     paid_at = models.DateTimeField(null=True, db_index=True)
     line_items = models.JSONField(default=list)
+    # Staff who received cash at reception; null for online / legacy cash.
+    received_by = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="received_payments",
+    )
     offer = models.ForeignKey(
         "plans.Offer",
         on_delete=models.SET_NULL,
