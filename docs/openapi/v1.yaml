@@ -1987,6 +1987,42 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/v1/admin/reports/collections-by-admin/:
+    get:
+      operationId: admin_report_collections_by_admin
+      parameters:
+      - in: query
+        name: channel
+        schema:
+          type: string
+      - in: query
+        name: date
+        schema:
+          type: string
+      - in: query
+        name: dates
+        schema:
+          type: string
+      - in: query
+        name: from
+        schema:
+          type: string
+      - in: query
+        name: range
+        schema:
+          type: string
+      - in: query
+        name: to
+        schema:
+          type: string
+      tags:
+      - reports
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
   /api/v1/admin/reports/expenses-by-admin/:
     get:
       operationId: admin_report_expenses_by_admin

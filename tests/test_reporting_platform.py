@@ -30,6 +30,7 @@ def add_payment(
     admission_waived=None,
     is_first=False,
     line_items=None,
+    received_by=None,
 ):
     return Payment.objects.create(
         member=member.member_profile,
@@ -45,6 +46,7 @@ def add_payment(
         line_items=line_items or [],
         paid_at=at,
         status=status,
+        received_by=received_by,
     )
 
 
@@ -169,6 +171,70 @@ def test_phase1_report_endpoints(client, staff, member, plan):
         {"range": "week", "date": "2026-11-10"},
     )
     assert admission.status_code == 200
+
+
+def test_collections_by_admin_attribution_and_channel(client, staff, member, plan):
+    add_payment(
+        member,
+        plan,
+        datetime(2026, 11, 10, 10, tzinfo=UTC),
+        amount=800,
+        received_by=staff,
+    )
+    add_payment(
+        member,
+        plan,
+        datetime(2026, 11, 10, 11, tzinfo=UTC),
+        amount=200,
+        # Legacy cash without collector → Unassigned.
+    )
+    add_payment(
+        member,
+        plan,
+        datetime(2026, 11, 10, 12, tzinfo=UTC),
+        channel="sslcommerz",
+        amount=500,
+    )
+    client.force_authenticate(staff)
+    url = "/api/v1/admin/reports/collections-by-admin/"
+    all_ch = client.get(url, {"range": "week", "date": "2026-11-10"})
+    assert all_ch.status_code == 200
+    assert all_ch.data["total_taka"] == 1500
+    assert all_ch.data["cash_taka"] == 1000
+    assert all_ch.data["online_taka"] == 500
+    assert all_ch.data["payment_count"] == 3
+    assert all_ch.data["payment_count_cash"] == 2
+    assert all_ch.data["payment_count_online"] == 1
+    assert len(all_ch.data["collections"]) == 3
+    by_admin = {row["admin_id"]: row for row in all_ch.data["by_admin"]}
+    staff_row = by_admin[str(staff.pk)]
+    assert staff_row["amount_taka"] == 800
+    assert staff_row["cash_taka"] == 800
+    assert staff_row["online_taka"] == 0
+    assert staff_row["count"] == 1
+    assert staff_row["short_id"]
+    unassigned = by_admin[None]
+    assert unassigned["name"] == "Unassigned"
+    assert unassigned["amount_taka"] == 700
+    assert unassigned["cash_taka"] == 200
+    assert unassigned["online_taka"] == 500
+    cash_only = client.get(url, {"range": "week", "date": "2026-11-10", "channel": "cash"})
+    assert cash_only.status_code == 200
+    assert cash_only.data["total_taka"] == 1000
+    assert cash_only.data["online_taka"] == 0
+    assert cash_only.data["payment_count"] == 2
+    online_only = client.get(
+        url, {"range": "week", "date": "2026-11-10", "channel": "sslcommerz"}
+    )
+    assert online_only.status_code == 200
+    assert online_only.data["total_taka"] == 500
+    assert online_only.data["by_admin"][0]["admin_id"] is None
+    attributed = [c for c in all_ch.data["collections"] if c["admin_id"] == str(staff.pk)]
+    assert len(attributed) == 1
+    assert attributed[0]["amount_taka"] == 800
+    assert attributed[0]["channel"] == "cash"
+    assert attributed[0]["admin_short_id"]
+    assert str(attributed[0]["collected_on"])[:10] == "2026-11-10"
 
 
 def test_revenue_discount_breakdown_and_prior_week(client, staff, member, plan):

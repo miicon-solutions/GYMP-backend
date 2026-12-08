@@ -482,6 +482,107 @@ def expenses_by_admin(actor, data):
     }
 
 
+def collections_by_admin(actor, data):
+    """Cash/online collections attributed to receiving staff (cash via received_by)."""
+    require_admin(actor)
+    kind, start, end, dates = _resolve_window(data)
+    channel = data.get("channel") or "all"
+    paid = (
+        _filter_paid(
+            _payment_base(),
+            start=start,
+            end=end,
+            dates=dates,
+            channel=channel,
+        )
+        .filter(status="paid")
+        .select_related(
+            "received_by",
+            "received_by__staff_profile",
+            "member",
+            "member__user",
+        )
+        .order_by("-paid_at", "-created_at", "-id")
+    )
+    cash_taka = 0
+    online_taka = 0
+    payment_count_cash = 0
+    payment_count_online = 0
+    by_admin_map = {}
+    collections = []
+
+    def _bucket_key(user):
+        return str(user.pk) if user else "unassigned"
+
+    def _ensure_admin(user):
+        key = _bucket_key(user)
+        return by_admin_map.setdefault(
+            key,
+            {
+                "admin_id": str(user.pk) if user else None,
+                "short_id": getattr(getattr(user, "staff_profile", None), "short_id", None)
+                if user
+                else None,
+                "name": user.full_name if user else "Unassigned",
+                "amount_taka": 0,
+                "cash_taka": 0,
+                "online_taka": 0,
+                "count": 0,
+            },
+        )
+
+    for payment in paid:
+        amount = payment.amount_taka or 0
+        is_cash = payment.channel == "cash"
+        # Online and cash without a collector share the Unassigned bucket.
+        collector = payment.received_by if is_cash else None
+        if is_cash:
+            cash_taka += amount
+            payment_count_cash += 1
+        else:
+            online_taka += amount
+            payment_count_online += 1
+        entry = _ensure_admin(collector)
+        entry["amount_taka"] += amount
+        entry["count"] += 1
+        if is_cash:
+            entry["cash_taka"] += amount
+        else:
+            entry["online_taka"] += amount
+        day = (payment.paid_at or payment.created_at).astimezone(UTC).date()
+        collections.append(
+            {
+                "collected_on": day,
+                "admin_id": str(collector.pk) if collector else None,
+                "admin_short_id": (
+                    getattr(getattr(collector, "staff_profile", None), "short_id", None)
+                    if collector
+                    else None
+                ),
+                "admin_name": collector.full_name if collector else None,
+                "amount_taka": amount,
+                "channel": payment.channel,
+                "kind": payment.kind,
+                "member_display_id": payment.member.member_id,
+                "member_name": payment.member.user.full_name,
+            }
+        )
+
+    by_admin = sorted(by_admin_map.values(), key=lambda r: r["amount_taka"], reverse=True)
+    return {
+        "from": start,
+        "to": end,
+        "total_taka": cash_taka + online_taka,
+        "cash_taka": cash_taka,
+        "online_taka": online_taka,
+        "payment_count": payment_count_cash + payment_count_online,
+        "payment_count_cash": payment_count_cash,
+        "payment_count_online": payment_count_online,
+        "by_admin": by_admin,
+        "collections": collections,
+    }
+
+
 def _payment_has_admission_activity(payment):
     """True when admission was charged or waived (first join or re-admission after lapse)."""
     if (payment.admission_waived_taka or 0) > 0:
