@@ -28,9 +28,11 @@ def send_sms_message(phone, msg: str) -> None:
         raise BadGateway("Text message service is unavailable.") from exc
 
 
-def send_sms(phone, code):
+def send_sms(phone, code, purpose="onboarding"):
     """OTP verification SMS only. Honors OTP_DEV_BYPASS; notification SMS must use send_sms_message."""
     if settings.OTP_DEV_BYPASS:
+        return
+    if purpose == "onboarding" and settings.APP_REVIEW_PHONE and phone == settings.APP_REVIEW_PHONE:
         return
     send_sms_message(
         phone,

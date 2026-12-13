@@ -69,6 +69,21 @@ def test_otp_dev_bypass_skips_otp_sms_only(settings):
         assert post.call_args.kwargs["data"]["msg"] == "Announcement SMS"
 
 
+def test_review_onboarding_skips_otp_sms_only(settings):
+    settings.SMS_NET_BD_API_KEY = "test-key"
+    settings.OTP_DEV_BYPASS = False
+    settings.APP_REVIEW_PHONE = "+8801711111111"
+    settings.APP_REVIEW_OTP = "246810"
+    with patch("accounts.providers.httpx.post", return_value=response({"error": 0})) as post:
+        providers.send_sms("+8801711111111", "246810", "onboarding")
+        assert post.call_count == 0
+        providers.send_sms("+8801711111111", "123456", "confirmCurrentPhone")
+        assert post.call_count == 1
+        providers.send_sms_message("+8801711111111", "Announcement SMS")
+        assert post.call_count == 2
+        assert post.call_args.kwargs["data"]["msg"] == "Announcement SMS"
+
+
 @pytest.mark.parametrize(
     "body",
     [
@@ -336,6 +351,75 @@ def test_production_forces_bypasses_off():
     )
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == [False, False, False]
+
+
+def test_production_review_login_optional_and_validated():
+    env = production_env()
+    env.pop("APP_REVIEW_PHONE", None)
+    env.pop("APP_REVIEW_OTP", None)
+    empty = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from config import settings as s; print(repr(s.APP_REVIEW_PHONE), repr(s.APP_REVIEW_OTP), s.OTP_DEV_BYPASS)",
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert empty.returncode == 0, empty.stderr
+    assert empty.stdout.strip() == "'' '' False"
+
+    env["APP_REVIEW_PHONE"] = "+8801711111111"
+    env["APP_REVIEW_OTP"] = "246810"
+    ok = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from config import settings as s; print(s.APP_REVIEW_PHONE, s.APP_REVIEW_OTP, s.OTP_DEV_BYPASS)",
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert ok.returncode == 0, ok.stderr
+    assert ok.stdout.strip() == "+8801711111111 246810 False"
+
+    partial = production_env()
+    partial["APP_REVIEW_PHONE"] = "+8801711111111"
+    partial.pop("APP_REVIEW_OTP", None)
+    bad_partial = subprocess.run(
+        [sys.executable, "-c", "from config import settings"],
+        env=partial,
+        capture_output=True,
+        text=True,
+    )
+    assert bad_partial.returncode != 0
+    assert "APP_REVIEW_PHONE and APP_REVIEW_OTP" in bad_partial.stderr
+
+    invalid = production_env()
+    invalid["APP_REVIEW_PHONE"] = "01711111111"
+    invalid["APP_REVIEW_OTP"] = "246810"
+    bad_phone = subprocess.run(
+        [sys.executable, "-c", "from config import settings"],
+        env=invalid,
+        capture_output=True,
+        text=True,
+    )
+    assert bad_phone.returncode != 0
+    assert "APP_REVIEW_PHONE" in bad_phone.stderr
+
+    invalid_otp = production_env()
+    invalid_otp["APP_REVIEW_PHONE"] = "+8801711111111"
+    invalid_otp["APP_REVIEW_OTP"] = "24681"
+    bad_otp = subprocess.run(
+        [sys.executable, "-c", "from config import settings"],
+        env=invalid_otp,
+        capture_output=True,
+        text=True,
+    )
+    assert bad_otp.returncode != 0
+    assert "APP_REVIEW_OTP" in bad_otp.stderr
 
 
 @pytest.mark.parametrize(
