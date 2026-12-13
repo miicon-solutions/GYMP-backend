@@ -188,6 +188,15 @@ def ensure_new_phone(user, phone):
         raise Conflict("Phone number is already registered.")
 
 
+def app_review_onboarding(phone, purpose):
+    return (
+        purpose == "onboarding"
+        and bool(settings.APP_REVIEW_PHONE)
+        and bool(settings.APP_REVIEW_OTP)
+        and phone == settings.APP_REVIEW_PHONE
+    )
+
+
 def send_otp(data, actor=None):
     phone, purpose = data["phone_e164"], data["purpose"]
     target = None
@@ -223,11 +232,12 @@ def send_otp(data, actor=None):
         Challenge.objects.filter(phone_e164=phone, purpose=purpose, consumed_at=None).update(
             consumed_at=now
         )
-        code = (
-            settings.OTP_DEV_MASTER_CODE
-            if settings.OTP_DEV_BYPASS
-            else f"{secrets.randbelow(1000000):06d}"
-        )
+        if app_review_onboarding(phone, purpose):
+            code = settings.APP_REVIEW_OTP
+        elif settings.OTP_DEV_BYPASS:
+            code = settings.OTP_DEV_MASTER_CODE
+        else:
+            code = f"{secrets.randbelow(1000000):06d}"
         challenge = Challenge(
             phone_e164=phone,
             purpose=purpose,
@@ -239,8 +249,9 @@ def send_otp(data, actor=None):
         challenge.code_hash = digest(f"{challenge.pk}:{code}")
         challenge.save()
     try:
-        # OTP-only: send_sms no-ops under OTP_DEV_BYPASS. Notification SMS uses send_sms_message.
-        providers.send_sms(phone, code)
+        # OTP-only: send_sms no-ops under OTP_DEV_BYPASS or App Review onboarding.
+        # Notification SMS uses send_sms_message.
+        providers.send_sms(phone, code, purpose)
     except Exception:
         Challenge.objects.filter(pk=challenge.pk).update(consumed_at=timezone.now())
         raise

@@ -67,7 +67,9 @@ Content-Type: application/json
 }
 ```
 
-Use code `000000` only when the server reports `dev_bypass` (local/dev). Production SMS delivers a random code.
+Use code `000000` only when the server reports `dev_bypass` (local/dev). Production SMS delivers a random code, except the optional App Review phone.
+
+When `APP_REVIEW_PHONE` and `APP_REVIEW_OTP` are both set, `POST /api/v1/auth/otp/send/` with `purpose=onboarding` for that phone issues the fixed code and skips SMS. Verify with the same `/otp/verify/` body. `dev_bypass` remains false. Other phones, phone-change OTPs, and Google phone-link OTPs are unchanged. Leave both env values empty to disable review login.
 
 A new member’s `membership_status` starts as `incomplete` until `POST …/member/profile/complete/` sets `profile_complete` and flips status to `none` (unpaid). A new member’s `member_id` is a temporary id, `PFT-0001`, `PFT-0002`, and so on. The first successful online or cash payment replaces it with `PF-0001`. Later renewals keep that id. The scanner keypad uses digits-only `device_keypad_id`, not the `PF-` display id.
 

@@ -1,6 +1,7 @@
 from datetime import timedelta
 from unittest.mock import patch
 
+import httpx
 import jwt
 import pyotp
 import pytest
@@ -360,6 +361,103 @@ def test_sms_failure_invalidates_challenge(settings):
         with pytest.raises(BadGateway):
             send_otp({"phone_e164": "+8801712345678", "purpose": "onboarding"})
     assert Challenge.objects.get().consumed_at is not None
+
+
+REVIEW_PHONE = "+8801711111111"
+REVIEW_OTP = "246810"
+
+
+def sms_ok():
+    return httpx.Response(
+        200,
+        json={"error": 0},
+        request=httpx.Request("POST", "https://api.sms.net.bd/sendsms"),
+    )
+
+
+def enable_review_login(settings):
+    settings.OTP_DEV_BYPASS = False
+    settings.APP_REVIEW_PHONE = REVIEW_PHONE
+    settings.APP_REVIEW_OTP = REVIEW_OTP
+
+
+def test_review_phone_onboarding_uses_fixed_otp_without_sms(client, settings):
+    enable_review_login(settings)
+    settings.SMS_NET_BD_API_KEY = "test-key"
+    with patch("accounts.providers.httpx.post") as post:
+        response = send(client, REVIEW_PHONE)
+    assert response.status_code == 200
+    assert response.data["dev_bypass"] is False
+    post.assert_not_called()
+    otp = response.data["otp_session_id"]
+    row = Challenge.objects.get(pk=otp)
+    assert row.code_hash == digest(f"{otp}:{REVIEW_OTP}")
+    login = client.post(
+        BASE + "otp/verify/", {"otp_session_id": otp, "code": REVIEW_OTP}, format="json"
+    )
+    assert login.status_code == 200
+    assert login.data["member"]["phone_e164"] == REVIEW_PHONE
+
+
+def test_review_phone_rejects_wrong_otp(client, settings):
+    enable_review_login(settings)
+    settings.SMS_NET_BD_API_KEY = "test-key"
+    with patch("accounts.providers.httpx.post"):
+        otp = send(client, REVIEW_PHONE).data["otp_session_id"]
+    bad = client.post(
+        BASE + "otp/verify/", {"otp_session_id": otp, "code": "000000"}, format="json"
+    )
+    assert bad.status_code == 400
+
+
+def test_other_phones_keep_random_sms_otp(client, settings):
+    enable_review_login(settings)
+    settings.SMS_NET_BD_API_KEY = "test-key"
+    with patch("accounts.providers.httpx.post", return_value=sms_ok()) as post:
+        response = send(client, "+8801712345678")
+    assert response.status_code == 200
+    post.assert_called_once()
+    sms = post.call_args.kwargs["data"]["msg"]
+    code = sms.split("verification code is ", 1)[1].split(".", 1)[0]
+    otp = response.data["otp_session_id"]
+    assert Challenge.objects.get(pk=otp).code_hash == digest(f"{otp}:{code}")
+    denied = client.post(
+        BASE + "otp/verify/", {"otp_session_id": otp, "code": REVIEW_OTP}, format="json"
+    )
+    if code != REVIEW_OTP:
+        assert denied.status_code == 400
+
+
+def test_empty_review_settings_disable_fixed_otp(client, settings):
+    settings.OTP_DEV_BYPASS = False
+    settings.APP_REVIEW_PHONE = ""
+    settings.APP_REVIEW_OTP = ""
+    settings.SMS_NET_BD_API_KEY = "test-key"
+    with patch("accounts.providers.httpx.post", return_value=sms_ok()) as post:
+        response = send(client, REVIEW_PHONE)
+    assert response.status_code == 200
+    post.assert_called_once()
+    issued = (
+        post.call_args.kwargs["data"]["msg"].split("verification code is ", 1)[1].split(".", 1)[0]
+    )
+    otp = response.data["otp_session_id"]
+    denied = client.post(
+        BASE + "otp/verify/", {"otp_session_id": otp, "code": REVIEW_OTP}, format="json"
+    )
+    if issued != REVIEW_OTP:
+        assert denied.status_code == 400
+
+
+def test_review_phone_change_still_sends_sms(client, settings, member):
+    enable_review_login(settings)
+    member.phone_e164 = REVIEW_PHONE
+    member.save(update_fields=["phone_e164"])
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {issue_tokens(member)['access_token']}")
+    settings.SMS_NET_BD_API_KEY = "test-key"
+    with patch("accounts.providers.httpx.post", return_value=sms_ok()) as post:
+        response = send(client, REVIEW_PHONE, purpose="confirmCurrentPhone")
+    assert response.status_code == 200
+    post.assert_called_once()
 
 
 def test_signup_member_id_is_temporary():
