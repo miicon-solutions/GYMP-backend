@@ -33,6 +33,7 @@ NOTIFICATION_CODES = [
 ANNOUNCEMENT_SCOPES = [
     ("member", "member"),
     ("active", "active"),
+    ("all", "all"),
 ]
 
 DEVICE_PLATFORMS = [

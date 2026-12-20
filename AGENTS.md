@@ -100,6 +100,8 @@ core/             # shared API helpers, middleware, permissions
   + staff announcement campaigns — see `docs/features/notifications.md` and
   `/openapi/v1/notifications.yaml`. `StaffAnnouncement` fans out
   `MemberNotification` rows (`code=announcement`, `related_object_id=campaign`).
+  Create `scope`: `member` (one `member_id`), `active` (`membership_status=active`),
+  or `all` (every member account, any membership status).
   Channels: in-app always; optional FCM (`send_push`, default on for
   campaigns); optional SMS (`send_sms`, default **off** for campaigns;
   `POST …/resend-sms/`). Critical system codes also SMS by catalog:
@@ -154,6 +156,7 @@ core/             # shared API helpers, middleware, permissions
   payment + activate/extend, frozen amount) or reject. Legacy
   `POST …/cash-payments/` auto-accepts a matching pending request.
 - Local: `OTP_DEV_BYPASS` / master code only outside `APP_ENV=prod`.
+- **App Review login (optional):** `APP_REVIEW_PHONE` + `APP_REVIEW_OTP` together, or both empty. Onboarding OTP for that one unused member phone is the fixed 6-digit code and SMS is skipped. Other phones keep random SMS OTP. Phone-change / Google-link OTPs stay on SMS. `dev_bypass` stays false. Production still forces `OTP_DEV_BYPASS` off. Do not use `+8801700000000` or `000000`.
 
 ## ZKTeco / biometrics
 

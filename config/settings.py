@@ -1,4 +1,5 @@
 import json
+import re
 import tomllib
 from datetime import timedelta
 from pathlib import Path
@@ -321,6 +322,16 @@ EMAIL_DEV_BYPASS = not PRODUCTION and env.bool("EMAIL_DEV_BYPASS", default=OTP_D
 OTP_DEV_MASTER_CODE = env("OTP_DEV_MASTER_CODE", default="000000")
 OTP_TTL_SEC = env.int("OTP_TTL_SEC", default=300)
 OTP_RESEND_SEC = env.int("OTP_RESEND_SEC", default=24)
+# Optional App Review login: one member phone + fixed onboarding OTP, SMS skipped.
+APP_REVIEW_PHONE = env("APP_REVIEW_PHONE", default="").strip()
+APP_REVIEW_OTP = env("APP_REVIEW_OTP", default="").strip()
+if bool(APP_REVIEW_PHONE) != bool(APP_REVIEW_OTP):
+    raise ImproperlyConfigured("Set both APP_REVIEW_PHONE and APP_REVIEW_OTP, or leave both empty.")
+if APP_REVIEW_PHONE:
+    if not re.fullmatch(r"\+8801[3-9][0-9]{8}", APP_REVIEW_PHONE):
+        raise ImproperlyConfigured("APP_REVIEW_PHONE must be a valid Bangladesh mobile number.")
+    if not re.fullmatch(r"[0-9]{6}", APP_REVIEW_OTP):
+        raise ImproperlyConfigured("APP_REVIEW_OTP must be a 6-digit code.")
 MFA_SETUP_TTL_SEC = env.int("MFA_SETUP_TTL_SEC", default=1800)
 GOOGLE_LINK_TTL_SEC = env.int("GOOGLE_LINK_TTL_SEC", default=1800)
 TOTP_ISSUER = env("TOTP_ISSUER", default="Titanic Gym")

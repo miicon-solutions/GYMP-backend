@@ -68,7 +68,7 @@ class AdminAnnouncementSerializer(serializers.Serializer):
 
 
 class AdminAnnouncementInput(serializers.Serializer):
-    scope = serializers.ChoiceField(choices=["member", "active"])
+    scope = serializers.ChoiceField(choices=["member", "active", "all"])
     member_id = serializers.UUIDField(required=False, allow_null=True)
     title = serializers.CharField(max_length=120)
     body = serializers.CharField(max_length=500)

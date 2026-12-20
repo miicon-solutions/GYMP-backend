@@ -867,6 +867,114 @@ def test_admin_announcement_campaign_crud(client, member, staff, plan):
     ).exists()
 
 
+def _set_membership_status(user, status, plan=None):
+    profile = user.member_profile
+    profile.membership_status = status
+    if plan is not None:
+        profile.plan = plan
+    profile.save()
+    return profile
+
+
+@pytest.mark.django_db
+def test_admin_announcement_all_members_includes_non_active(
+    client, member, other_member, staff, plan
+):
+    from accounts.services import new_member
+
+    incomplete = new_member("+8801711111111")
+    unpaid = new_member("+8801722222222")
+    pending = new_member("+8801733333333")
+    expired = new_member("+8801744444444")
+
+    _set_membership_status(member, "active", plan)
+    _set_membership_status(other_member, "active", plan)
+    _set_membership_status(incomplete, "incomplete")
+    _set_membership_status(unpaid, "none")
+    _set_membership_status(pending, "pending_payment")
+    _set_membership_status(expired, "expired", plan)
+
+    client.force_authenticate(staff)
+    created = client.post(
+        "/api/v1/admin/notifications/",
+        {
+            "scope": "all",
+            "title": "App update",
+            "body": "Please update the app.",
+            "send_push": False,
+        },
+        format="json",
+    )
+    assert created.status_code == 201
+    assert created.data["scope"] == "all"
+    assert created.data["member_id"] is None
+    assert created.data["created"] == 6
+    assert created.data["recipient_count"] == 6
+
+    campaign_id = created.data["id"]
+    recipients = set(
+        MemberNotification.objects.filter(
+            code="announcement", related_object_id=str(campaign_id)
+        ).values_list("user_id", flat=True)
+    )
+    assert recipients == {
+        member.pk,
+        other_member.pk,
+        incomplete.pk,
+        unpaid.pk,
+        pending.pk,
+        expired.pk,
+    }
+    assert staff.pk not in recipients
+
+
+@pytest.mark.django_db
+def test_admin_announcement_active_skips_non_active(
+    client, member, other_member, staff, plan
+):
+    _set_membership_status(member, "active", plan)
+    _set_membership_status(other_member, "expired", plan)
+
+    client.force_authenticate(staff)
+    created = client.post(
+        "/api/v1/admin/notifications/",
+        {
+            "scope": "active",
+            "title": "Holiday hours",
+            "body": "Closed Friday.",
+            "send_push": False,
+        },
+        format="json",
+    )
+    assert created.status_code == 201
+    assert created.data["created"] == 1
+    campaign_id = created.data["id"]
+    assert MemberNotification.objects.filter(
+        user=member, code="announcement", related_object_id=str(campaign_id)
+    ).exists()
+    assert not MemberNotification.objects.filter(
+        user=other_member, code="announcement"
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_admin_announcement_rejects_invalid_scope(client, member, staff, plan):
+    _set_membership_status(member, "active", plan)
+    client.force_authenticate(staff)
+    created = client.post(
+        "/api/v1/admin/notifications/",
+        {
+            "scope": "everyone",
+            "title": "Nope",
+            "body": "Denied",
+            "send_push": False,
+        },
+        format="json",
+    )
+    assert created.status_code == 400
+    assert not StaffAnnouncement.objects.exists()
+
+
 @pytest.mark.django_db
 def test_admin_announcement_reports_no_device(client, member, staff, plan):
     profile = member.member_profile

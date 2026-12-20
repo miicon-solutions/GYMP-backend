@@ -3,7 +3,7 @@
 openapi: 3.0.3
 info:
   title: GYMP API
-  version: 1.0.11
+  version: 1.0.15
   description: GYMP membership platform API. Use feature packs at `/docs/features/{feature}/`
     or filtered OpenAPI at `/openapi/v1/{feature}.yaml` to wire one feature at a time.
 paths:
@@ -1136,6 +1136,14 @@ paths:
                   send_push: true
                   send_sms: true
                 summary: Announce to active members
+              AnnounceToAllMembers:
+                value:
+                  scope: all
+                  title: App update
+                  body: Please update Pure Fitness to the latest version.
+                  send_push: true
+                  send_sms: false
+                summary: Announce to all members
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/AdminAnnouncementInput'
@@ -7669,11 +7677,14 @@ components:
           enum:
           - member
           - active
+          - all
           type: string
           description: '* `member` - member
 
-            * `active` - active'
-          x-spec-enum-id: 1a37bf515dba1f1f
+            * `active` - active
+
+            * `all` - all'
+          x-spec-enum-id: 2f56eb7231300711
         member_id:
           type: string
           format: uuid
