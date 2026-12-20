@@ -126,7 +126,8 @@ Both create staff inbox rows + FCM (no SMS). First-payment enrollments only. Pol
 | `POST` | `/api/v1/admin/notifications/{id}/resend-push/` | `notifications.create` |
 | `POST` | `/api/v1/admin/notifications/{id}/resend-sms/` | `notifications.create` |
 
-Create body: `{ scope: member\|active, member_id?, title, body, send_push, send_sms }`.  
+Create body: `{ scope: member\|active\|all, member_id?, title, body, send_push, send_sms }`.  
+`member` targets one `member_id`. `active` targets members with `membership_status=active`. `all` targets every member account (`incomplete`, `none`, `pending_payment`, `active`, `expired`). Staff are not recipients.  
 `send_push` defaults **true**; `send_sms` defaults **false**.
 
 PATCH body: `{ title?, body? }` — updates campaign and all linked member rows; does **not** resend push or SMS.

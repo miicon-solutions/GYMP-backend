@@ -1337,10 +1337,10 @@ def _announcement_recipients(scope: str, member_id):
     if scope == "member":
         profile = get_object_or_404(MemberProfile, user_id=member_id)
         return [profile.user]
-    return [
-        p.user
-        for p in MemberProfile.objects.filter(membership_status="active").select_related("user")
-    ]
+    profiles = MemberProfile.objects.select_related("user")
+    if scope == "active":
+        profiles = profiles.filter(membership_status="active")
+    return [p.user for p in profiles]
 
 
 def _empty_push_stats() -> dict:

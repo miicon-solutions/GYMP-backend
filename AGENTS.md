@@ -100,6 +100,8 @@ core/             # shared API helpers, middleware, permissions
   + staff announcement campaigns — see `docs/features/notifications.md` and
   `/openapi/v1/notifications.yaml`. `StaffAnnouncement` fans out
   `MemberNotification` rows (`code=announcement`, `related_object_id=campaign`).
+  Create `scope`: `member` (one `member_id`), `active` (`membership_status=active`),
+  or `all` (every member account, any membership status).
   Channels: in-app always; optional FCM (`send_push`, default on for
   campaigns); optional SMS (`send_sms`, default **off** for campaigns;
   `POST …/resend-sms/`). Critical system codes also SMS by catalog:
