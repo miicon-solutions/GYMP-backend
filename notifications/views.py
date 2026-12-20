@@ -47,6 +47,18 @@ _ANNOUNCEMENT_CREATE_ACTIVE_REQUEST = OpenApiExample(
     request_only=True,
 )
 
+_ANNOUNCEMENT_CREATE_ALL_REQUEST = OpenApiExample(
+    "Announce to all members",
+    value={
+        "scope": "all",
+        "title": "App update",
+        "body": "Please update Pure Fitness to the latest version.",
+        "send_push": True,
+        "send_sms": False,
+    },
+    request_only=True,
+)
+
 _ANNOUNCEMENT_CREATE_RESPONSE = OpenApiExample(
     "Announcement sent",
     value={
@@ -198,6 +210,7 @@ class AnnouncementList(generics.ListCreateAPIView):
         examples=[
             _ANNOUNCEMENT_CREATE_MEMBER_REQUEST,
             _ANNOUNCEMENT_CREATE_ACTIVE_REQUEST,
+            _ANNOUNCEMENT_CREATE_ALL_REQUEST,
             _ANNOUNCEMENT_CREATE_RESPONSE,
         ],
     )
