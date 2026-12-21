@@ -90,6 +90,7 @@ def test_claim_and_complete_job(client, settings):
         kind=BridgeDeviceJob.KIND_ENSURE_USER,
         status=BridgeDeviceJob.STATUS_PENDING,
         payload={"user_id": "PF-1", "name": "Test"},
+        bridge_device_id="dev-1",
         expires_at=timezone.now() + timedelta(seconds=60),
     )
     claim = client.get(
@@ -185,7 +186,9 @@ def test_vault_export_and_ack(client, member, settings):
     assert export.status_code == 200
     assert export.data["count"] == 1
     user = export.data["users"][0]
-    assert user["user_id"] == profile.member_id
+    profile.refresh_from_db()
+    assert user["user_id"] == (profile.device_keypad_id or profile.member_id)
+    assert user["display_id"] == profile.member_id
     assert user["templates"]["0"] == base64.b64encode(raw).decode()
 
     ack = client.post(

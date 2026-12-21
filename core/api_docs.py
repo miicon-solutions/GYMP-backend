@@ -60,6 +60,7 @@ _PATH_TAG_RULES: list[tuple[str, str]] = [
     ("admin/members", "admin-members"),
     ("admin/cash-requests", "admin-members"),
     ("admin/me/device-pin", "device"),
+    ("admin/devices", "device"),
     ("admin/device", "device"),
     ("admin/staff", "staff"),
     ("admin/plans", "plans"),

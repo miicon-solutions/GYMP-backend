@@ -12,7 +12,7 @@ POST /api/v1/internal/attendance/check-in/
 X-Device-Key: <ATTENDANCE_DEVICE_KEY>
 Content-Type: application/json
 
-{"member_id": "1", "source": "device"}
+{"member_id": "1", "source": "device", "bridge_device_id": "dev-f19"}
 ```
 
 `member_id` is the punch id from the scanner. Resolution order:
@@ -23,7 +23,21 @@ Content-Type: application/json
 
 A signup id `PFT-####` is not a scanner id. Check-in of an unpaid member is refused.
 
-Duplicate same Asia/Dhaka day returns `recorded: false`.
+Duplicate same Asia/Dhaka day returns `recorded: false` on a `both` or
+`check_in` device after the visit is already open. `bridge_device_id` selects
+the scanner role:
+
+- `check_in`: first punch of the Dhaka day opens the visit; later punches on
+  that device refresh last seen
+- `check_out`: closes the open visit; a missed arrival is stored as a
+  record-only exit. Exit is not blocked by membership status
+- `both`: first punch opens, later punches refresh last seen; visits auto-close
+  after 120 minutes
+
+A repeat punch on the same device within 8 seconds is ignored. A check-out
+punch sooner than 2 minutes after check-in is ignored. Staff visits follow the
+same role rules.
+
 Member check-in is **403** when `membership_status` is `none`, `pending_payment`, or
 `expired` (also when still `active` but `expires_on` is before the punch’s Dhaka date).
 

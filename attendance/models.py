@@ -43,6 +43,7 @@ class CheckInPunch(Entity):
     source = models.CharField(
         max_length=10, choices=[(x, x) for x in ("device", "admin", "manual")], default="device"
     )
+    bridge_device_id = models.CharField(max_length=64, blank=True, default="")
 
     class Meta(Entity.Meta):
         constraints = [
@@ -86,6 +87,7 @@ class StaffCheckInPunch(Entity):
     source = models.CharField(
         max_length=10, choices=[(x, x) for x in ("device", "admin", "manual")], default="device"
     )
+    bridge_device_id = models.CharField(max_length=64, blank=True, default="")
 
     class Meta(Entity.Meta):
         constraints = [

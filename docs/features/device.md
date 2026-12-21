@@ -14,9 +14,12 @@ attendance punches.
 
 ## Key routes
 
-- `GET /api/v1/admin/device/status/` — from last bridge heartbeat (`online` only when the scanner was reachable; includes `last_seen_at` / `heartbeat_age_sec`)
+- `GET /api/v1/admin/device/status/` — from last bridge heartbeat (`online` only when the scanner was reachable; includes `last_seen_at` / `heartbeat_age_sec`). Top-level fields stay the latest device; `devices` lists every active scanner with `attendance_role`, `sync_templates`, `fp_version`, per-device `online`, `pending_sync_count`, and `rejected_sync_count`.
+- `GET /api/v1/admin/devices/` and `GET|PATCH /api/v1/admin/devices/{id}/` — list scanners; super may set `attendance_role` (`check_in` \| `check_out` \| `both`) and `sync_templates`
 - `GET /api/v1/admin/device/ping/` — connection check (`bridge_connected` / `scanner_online`)
-- Controllers: `GET|POST /api/v1/admin/device/controllers/`, delete by staff id
+- Controllers: `GET|POST /api/v1/admin/device/controllers/`, delete by staff id. POST may include `device_ids`; omitting them grants every active device. `GET|PUT /api/v1/admin/staff/{id}/device-grants/` reads or replaces the per-device matrix.
+- Enroll accepts optional `device_id` (bridge device id) and `defer_sync`. After the vault stores the finger, GYMP fans `push_user` out to other `sync_templates` devices unless `defer_sync` is true. `POST …/fingerprint/sync/` then fans the vault out and returns per-device `sync_results`. Optional `device_id` retries one scanner. A fingerprint-version mismatch pushes user/PIN/privilege without the template and marks that device `rejected` / needs a new enroll.
+- Delete accepts optional `device_id` and `defer_fanout`. `POST …/fingerprint/delete-sync/` removes the finger from the other scanners.
 - Staff PIN rotate: `POST /api/v1/admin/me/device-pin/regenerate/`
 - Admin member PIN rotate: `POST /api/v1/admin/members/{id}/device-pin/regenerate/`
   (member self-regenerate is rejected)
@@ -81,10 +84,22 @@ PIN and re-pushes. Member credentials are **admin-only** (never in the member ap
 | --- | --- |
 | Provision | `ensure_device_keypad_id` + `ensure_device_pin`; bridge gets `user_id=keypad`, `password=PIN` |
 | Legacy migration | Soft-delete old `PF-`/`ADM-` pin and zero-padded keypad ids when pushing under the unpadded id |
-| Check-in | Resolve punch id: staff keypad → member keypad → legacy short_id / member_id; bridge sends `verify_method` |
+| Check-in | Resolve punch id: staff keypad → member keypad → legacy short_id / member_id; bridge sends `verify_method` and `bridge_device_id`. GYMP applies the device `attendance_role` (check-in opens/refreshes, check-out closes, both keeps first-punch-in). Repeat punches on the same device within 8 seconds are ignored; check-out sooner than 2 minutes after check-in is ignored. |
 | App visibility | Member profile never includes credentials; admin member detail + staff Manage → Scanner keypad access |
 | Regenerate | `POST …/admin/members/{id}/device-pin/regenerate/` and `POST …/admin/me/device-pin/regenerate/`; member self-regenerate rejected |
 | Single-use | Password unlock → rotate PIN + push (fingerprint unlock leaves PIN unchanged) |
 
 Expiry revoke deletes by `device_keypad_id` (falls back to display id only for
 unmigrated rows). Soft-delete remains the only door block (no EnableUser).
+
+## Product sync boundary
+
+Vault sync copies only access data: user id, name, PIN, privilege, and compatible
+fingerprint templates. It does not copy attendance logs, comm keys, network
+address, serial, MAC, or the device display name. Portal **Copy data** on the
+bridge stays a separate LAN maintenance tool.
+
+Heartbeat matches first by `bridge_device_id`, then by serial, so an IP/port
+change reuses the same device row and reconciles users onto it. If a sync target
+is offline, enroll still succeeds and that device stays `pending` until the next
+online heartbeat retries `push_user`.

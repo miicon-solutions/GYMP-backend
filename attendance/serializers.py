@@ -20,6 +20,7 @@ class CheckInInput(serializers.Serializer):
     source = serializers.ChoiceField(choices=["device", "admin", "manual"], default="device")
     # pyzk Attendance.status — verify mode (0=password, 1=fingerprint, …).
     verify_method = serializers.IntegerField(required=False, allow_null=True)
+    bridge_device_id = serializers.CharField(required=False, allow_blank=True, max_length=64)
 
 
 class MemberSessionAdjustInput(serializers.Serializer):

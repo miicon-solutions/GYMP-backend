@@ -59,6 +59,13 @@ core/             # shared API helpers, middleware, permissions
   `gyma_django` — never the legacy Go database).
 - From the API container use `host.docker.internal`; from host Python use
   `localhost` and the published Postgres port.
+- **Local prod-data mirror:** keep Django on localhost `gyma_django`. Dump
+  production with `PROD_DATABASE_URL` via `make dump-prod` (custom-format
+  `pg_dump`, read-only). `make restore-prod` / `make run-mirror` recreate the
+  local DB from `data/dumps/pure_fitness.dump`, then migrate. Skip `seed_dev`
+  after a restore. Never point `DATABASE_URL` at production. Mirror restore
+  requires the same production `TOTP_ENCRYPTION_KEY` / `BIOMETRIC_ENCRYPTION_KEY`.
+  `MIRROR_NOTIFY_MEMBER_ID` (local only) limits SMS/FCM to that `member_id`.
 - Hardware control is **outbound-only**: the LAN `zkteco-bridge` dials this API
   (`API_BASE_URL` + `ATTENDANCE_DEVICE_KEY`) for heartbeat, device jobs, vault
   export, and attendance push. **`ZKTECO_BRIDGE_URL` is not required** (deprecated).
@@ -125,7 +132,8 @@ core/             # shared API helpers, middleware, permissions
   `push_enabled` / `sms_enabled` on `MemberProfile`. SMS via
   `accounts.providers.send_sms_message` (sms.net.bd; needs
   `SMS_NET_BD_API_KEY`). OTP uses `send_sms` only — `OTP_DEV_BYPASS` skips
-  OTP texts, never notification/announcement SMS. System SMS bodies are fixed
+  OTP texts, never notification/announcement SMS. Local
+  `MIRROR_NOTIFY_MEMBER_ID` skips SMS/FCM unless the recipient is that member. System SMS bodies are fixed
   English plain text (amounts comma-formatted). FCM tray copy follows
   `User.preferred_language` (`en`|`bn`, default `bn`; set via optional
   `language` on `POST …/devices/fcm/`); amounts use Indian commas + locale
@@ -177,16 +185,28 @@ core/             # shared API helpers, middleware, permissions
   (default `pending`). Staff attendance punches land in `StaffCheckIn` /
   `StaffCheckInPunch` via the same internal check-in route (wire field still
   `member_id`; dual-resolves staff `short_id` first).
-- Device controllers (super-only): `StaffProfile.device_admin` +
-  `GET/POST/DELETE …/admin/device/controllers/`. Controllers are ensured on the
-  bridge with ZK `USER_ADMIN` (14) so they can open the scanner settings menu;
-  members and non-controller staff stay `USER_DEFAULT` (0).
+- Device controllers: per-device `StaffDeviceGrant.is_controller`.
+  `StaffProfile.device_admin` is true when any grant is a controller.
+  `GET/POST/DELETE …/admin/device/controllers/` (POST/DELETE may name
+  `device_ids`; omit to keep the previous all-device grant). Super
+  `GET|PUT …/admin/staff/{id}/device-grants/`. Controllers are ensured on the
+  granted scanner with ZK `USER_ADMIN` (14); members and non-controller staff
+  stay `USER_DEFAULT` (0).
+- Device roles and sync: `FingerprintDevice.attendance_role`
+  (`check_in` \| `check_out` \| `both`) and `sync_templates`. Super
+  `GET /admin/devices/` + `PATCH /admin/devices/{id}/`. Status
+  `GET …/admin/device/status/` returns `devices[]` plus the legacy top-level
+  latest-device fields.
 - Device reachability: `GET …/admin/device/status/` (any authenticated staff)
   reads the latest bridge **heartbeat** (`bridge_ok` = recent heartbeat;
-  `online` = scanner reachable on last probe). Fingerprint enroll/delete and
-  device-controller add call `require_device_online` and return **503** when
-  the scanner is unreachable — admin UIs should disable those actions after a
-  status probe rather than letting staff start a wait.
+  `online` = scanner reachable on last probe). Fingerprint enroll/delete
+  call `require_device_online` for the chosen `device_id` and return **503**
+  when that scanner is unreachable — admin UIs should disable those actions
+  after a status probe rather than letting staff start a wait.
+- Vault fan-out copies user id, name, PIN, privilege, and compatible templates
+  only. Fingerprint version mismatch skips the template and marks the
+  destination rejected. Offline targets stay pending and retry on heartbeat.
+  Heartbeat rebinds by `bridge_device_id` then serial.
 - **Membership expiry blocks the door:** matching stays on-device; GYMP decides
   panel presence. Daily `notify_membership_expiry` flips any `active` with
   `expires_on < today` and soft-deletes via `revoke_access` (pyzk has no

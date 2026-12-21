@@ -39,7 +39,7 @@ Member opt-out: `MemberProfile.push_enabled` (default true). SMS opt-out: `Membe
 
 ## SMS delivery
 
-Uses sms.net.bd (`SMS_NET_BD_API_KEY`, optional `SMS_NET_BD_SENDER_ID`) via `accounts.providers.send_sms_message`. **Requires a real API key** — without it, notification SMS is skipped (`sms_unconfigured`) and logged; in-app/push still work. OTP auth uses the OTP-only `send_sms` wrapper (which honors `OTP_DEV_BYPASS`); notification SMS never uses that bypass.
+Uses sms.net.bd (`SMS_NET_BD_API_KEY`, optional `SMS_NET_BD_SENDER_ID`) via `accounts.providers.send_sms_message`. **Requires a real API key** — without it, notification SMS is skipped (`sms_unconfigured`) and logged; in-app/push still work. OTP auth uses the OTP-only `send_sms` wrapper (which honors `OTP_DEV_BYPASS`); notification SMS never uses that bypass. Locally, `MIRROR_NOTIFY_MEMBER_ID` skips SMS and FCM unless the recipient is that member.
 
 System SMS bodies are fixed **English** plain text (no member locale on the API). Announcement SMS uses staff free-text (`"{title}: {body}"`). SMS failures are non-fatal for notifications (in-app row remains; stats count `sms_failed`).
 

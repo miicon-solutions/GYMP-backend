@@ -47,21 +47,25 @@ def record_heartbeat(data: dict[str, Any]) -> FingerprintDevice:
     ip = str(data.get("ip") or "").strip()
     try:
         port = int(data.get("port") or 4370)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         port = 4370
     try:
         user_count = int(data.get("user_count") or 0)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         user_count = 0
+    fp_version = _optional_positive_int(data.get("fp_version"))
+    pin_width = _optional_positive_int(data.get("pin_width"))
 
     now = timezone.now()
     device: FingerprintDevice | None = None
     if bridge_device_id:
         device = FingerprintDevice.objects.filter(bridge_device_id=bridge_device_id).first()
-
+    if device is None and serial:
+        device = FingerprintDevice.objects.filter(serial=serial).exclude(serial="").first()
     if device is None and ip:
         device = FingerprintDevice.objects.filter(lan_ip=ip, port=port).first()
 
+    created = device is None
     if device is None:
         lan = ip or (f"bridge-{(bridge_device_id or 'default')[:32]}")
         # Avoid unique collision on placeholder lan_ip/port.
@@ -73,8 +77,11 @@ def record_heartbeat(data: dict[str, Any]) -> FingerprintDevice:
             port=port,
             bridge_device_id=bridge_device_id,
             is_active=True,
+            attendance_role=_default_attendance_role(name=name, ip=ip),
         )
 
+    was_online = bool(device.scanner_online) and not created
+    rebound = bool(not created and ip and (device.lan_ip != ip or int(device.port or 0) != port))
     if name:
         device.name = name
     if serial:
@@ -82,6 +89,13 @@ def record_heartbeat(data: dict[str, Any]) -> FingerprintDevice:
     if firmware:
         device.firmware = firmware
     if ip:
+        conflict = (
+            FingerprintDevice.objects.filter(lan_ip=ip, port=port).exclude(pk=device.pk).first()
+        )
+        if conflict is not None:
+            conflict.lan_ip = f"replaced-{str(conflict.pk)[:8]}"
+            conflict.is_active = False
+            conflict.save(update_fields=["lan_ip", "is_active", "updated_at"])
         device.lan_ip = ip
     device.port = port
     device.user_count = max(0, user_count)
@@ -90,8 +104,36 @@ def record_heartbeat(data: dict[str, Any]) -> FingerprintDevice:
     device.is_active = True
     if bridge_device_id:
         device.bridge_device_id = bridge_device_id
+    if fp_version is not None:
+        device.fp_version = fp_version
+    if pin_width is not None:
+        device.pin_width = pin_width
+    if created and device.attendance_role == FingerprintDevice.ROLE_BOTH:
+        device.attendance_role = _default_attendance_role(name=name, ip=ip)
     device.save()
+    if online and (rebound or not was_online):
+        from biometrics.fanout import retry_pending_device_sync
+
+        retry_pending_device_sync(device, reconcile=rebound or created)
     return device
+
+
+def _optional_positive_int(value) -> int | None:
+    if value in (None, ""):
+        return None
+    try:
+        number = int(value)
+    except TypeError, ValueError:
+        return None
+    return number if number > 0 else None
+
+
+def _default_attendance_role(*, name: str, ip: str) -> str:
+    if ip == "192.168.0.201" or name == "F19":
+        return FingerprintDevice.ROLE_CHECK_IN
+    if ip == "192.168.0.202" or name == "SenseFace 2A":
+        return FingerprintDevice.ROLE_CHECK_OUT
+    return FingerprintDevice.ROLE_BOTH
 
 
 def enqueue(
@@ -186,9 +228,7 @@ def enqueue_and_wait(
         error="Fingerprint device bridge did not complete the request in time.",
         completed_at=timezone.now(),
     )
-    raise BridgeUnavailable(
-        "Fingerprint device bridge did not complete the request in time."
-    )
+    raise BridgeUnavailable("Fingerprint device bridge did not complete the request in time.")
 
 
 def _claim_once(*, bridge_device_id: str | None = None, limit: int = 1) -> list[BridgeDeviceJob]:
@@ -211,23 +251,17 @@ def _claim_once(*, bridge_device_id: str | None = None, limit: int = 1) -> list[
         )
         bid = str(bridge_device_id or "").strip()
         if bid:
-            targeted = list(qs.filter(bridge_device_id=bid)[: max(1, int(limit))])
-            if targeted:
-                claimed = targeted
-            else:
-                claimed = list(qs.filter(bridge_device_id="")[: max(1, int(limit))])
+            claimed = list(qs.filter(bridge_device_id=bid)[: max(1, int(limit))])
         else:
+            # Long-poll without a device id may return any job; the worker
+            # executes it on the job's own bridge_device_id.
             claimed = list(qs[: max(1, int(limit))])
 
         out: list[BridgeDeviceJob] = []
         for job in claimed:
             job.status = BridgeDeviceJob.STATUS_CLAIMED
             job.claimed_at = now
-            if bid and not job.bridge_device_id:
-                job.bridge_device_id = bid
-            job.save(
-                update_fields=["status", "claimed_at", "bridge_device_id", "updated_at"]
-            )
+            job.save(update_fields=["status", "claimed_at", "updated_at"])
             out.append(job)
         return out
 
@@ -276,6 +310,12 @@ def complete_job(
     job.error = (error or "")[:2000]
     job.completed_at = timezone.now()
     job.save(update_fields=["status", "result", "error", "completed_at", "updated_at"])
+    try:
+        from biometrics.fanout import apply_completed_job
+
+        apply_completed_job(job)
+    except Exception:  # noqa: BLE001
+        log.exception("bridge job completion sync update failed job=%s", job.id)
     return job
 
 

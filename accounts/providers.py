@@ -1,4 +1,5 @@
 import json
+import logging
 from functools import lru_cache
 
 import httpx
@@ -7,8 +8,36 @@ from rest_framework.exceptions import AuthenticationFailed, NotFound
 
 from core.api import BadGateway
 
+logger = logging.getLogger(__name__)
+
+
+def mirror_notify_member_id() -> str:
+    if settings.PRODUCTION:
+        return ""
+    return (getattr(settings, "MIRROR_NOTIFY_MEMBER_ID", "") or "").strip()
+
+
+def mirror_sms_allowed(phone: str) -> bool:
+    member_id = mirror_notify_member_id()
+    if not member_id:
+        return True
+    from members.models import MemberProfile
+
+    return MemberProfile.objects.filter(member_id=member_id, user__phone_e164=phone).exists()
+
+
+def mirror_push_allowed(user) -> bool:
+    member_id = mirror_notify_member_id()
+    if not member_id:
+        return True
+    profile = getattr(user, "member_profile", None)
+    return bool(profile and profile.member_id == member_id)
+
 
 def send_sms_message(phone, msg: str) -> None:
+    if not mirror_sms_allowed(phone):
+        logger.info("SMS skipped by mirror allowlist for …%s", str(phone)[-4:])
+        return
     if not settings.SMS_NET_BD_API_KEY:
         raise BadGateway("Text message service is unavailable.")
     form = {

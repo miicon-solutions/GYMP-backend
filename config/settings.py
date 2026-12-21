@@ -343,6 +343,8 @@ FIREBASE_CREDENTIALS_FILE = env(
 FIREBASE_CREDENTIALS_JSON = env("FIREBASE_CREDENTIALS_JSON", default="")
 SMS_NET_BD_API_KEY = env("SMS_NET_BD_API_KEY", default="")
 SMS_NET_BD_SENDER_ID = env("SMS_NET_BD_SENDER_ID", default="")
+# Local prod-mirror only: when set, SMS/FCM send only for this member_id. Ignored in production.
+MIRROR_NOTIFY_MEMBER_ID = "" if PRODUCTION else env("MIRROR_NOTIFY_MEMBER_ID", default="").strip()
 SSLCOMMERZ_STORE_ID = env("SSLCOMMERZ_STORE_ID", default="")
 SSLCOMMERZ_STORE_PASSWD = env("SSLCOMMERZ_STORE_PASSWD", default="")
 SSLCOMMERZ_SANDBOX = not PRODUCTION and env.bool("SSLCOMMERZ_SANDBOX", default=True)

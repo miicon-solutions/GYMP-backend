@@ -3,7 +3,7 @@
 openapi: 3.0.3
 info:
   title: GYMP API
-  version: 1.0.15
+  version: 1.0.16
   description: GYMP membership platform API. Use feature packs at `/docs/features/{feature}/`
     or filtered OpenAPI at `/openapi/v1/{feature}.yaml` to wire one feature at a time.
 paths:
@@ -438,6 +438,77 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DeviceStatusOutput'
+          description: ''
+  /api/v1/admin/devices/:
+    get:
+      operationId: admin_devices_list
+      tags:
+      - device
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceRegistryListOutput'
+          description: ''
+  /api/v1/admin/devices/{id}/:
+    get:
+      operationId: api_v1_admin_devices_retrieve
+      description: Read or update one scanner's attendance role and sync flag.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - device
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceRegistryOutput'
+          description: ''
+    patch:
+      operationId: api_v1_admin_devices_partial_update
+      description: Read or update one scanner's attendance role and sync flag.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - device
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDeviceRegistryPatchInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedDeviceRegistryPatchInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedDeviceRegistryPatchInput'
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceRegistryOutput'
           description: ''
   /api/v1/admin/gym-hours/:
     get:
@@ -898,6 +969,40 @@ paths:
               schema:
                 $ref: '#/components/schemas/AdminMemberOutput'
           description: ''
+  /api/v1/admin/members/{id}/fingerprint/delete-sync/:
+    post:
+      operationId: admin_member_fingerprint_delete_sync
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - admin-members
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FingerprintDeleteSyncInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FingerprintDeleteSyncInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FingerprintDeleteSyncInput'
+        required: true
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FingerprintSyncOutput'
+          description: ''
   /api/v1/admin/members/{id}/fingerprint/enroll/:
     post:
       operationId: admin_member_fingerprint_enroll
@@ -980,6 +1085,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/VaultSyncOutput'
+          description: ''
+  /api/v1/admin/members/{id}/fingerprint/sync/:
+    post:
+      operationId: admin_member_fingerprint_sync
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - admin-members
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FingerprintSyncInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FingerprintSyncInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FingerprintSyncInput'
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FingerprintSyncOutput'
           description: ''
   /api/v1/admin/members/{id}/fingerprint/templates/:
     get:
@@ -2450,6 +2588,97 @@ paths:
               schema:
                 $ref: '#/components/schemas/Staff'
           description: ''
+  /api/v1/admin/staff/{id}/device-grants/:
+    get:
+      operationId: api_v1_admin_staff_device_grants_retrieve
+      description: Per-device controller grants for one staff member.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - staff
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffDeviceGrantsOutput'
+          description: ''
+    put:
+      operationId: api_v1_admin_staff_device_grants_update
+      description: Per-device controller grants for one staff member.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - staff
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffDeviceGrantsInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StaffDeviceGrantsInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StaffDeviceGrantsInput'
+        required: true
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffDeviceGrantsOutput'
+          description: ''
+  /api/v1/admin/staff/{id}/fingerprint/delete-sync/:
+    post:
+      operationId: admin_staff_fingerprint_delete_sync
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - staff
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FingerprintDeleteSyncInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FingerprintDeleteSyncInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FingerprintDeleteSyncInput'
+        required: true
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FingerprintSyncOutput'
+          description: ''
   /api/v1/admin/staff/{id}/fingerprint/enroll/:
     post:
       operationId: admin_staff_fingerprint_enroll
@@ -2532,6 +2761,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/VaultSyncOutput'
+          description: ''
+  /api/v1/admin/staff/{id}/fingerprint/sync/:
+    post:
+      operationId: admin_staff_fingerprint_sync
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - staff
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FingerprintSyncInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FingerprintSyncInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FingerprintSyncInput'
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FingerprintSyncOutput'
           description: ''
   /api/v1/admin/staff/{id}/fingerprint/templates/:
     get:
@@ -8302,6 +8564,14 @@ components:
           maximum: 65535
           minimum: 1
           default: 4370
+        fp_version:
+          type: integer
+          minimum: 1
+          nullable: true
+        pin_width:
+          type: integer
+          minimum: 1
+          nullable: true
       required:
       - online
     BridgeHeartbeatOutput:
@@ -8615,6 +8885,9 @@ components:
         verify_method:
           type: integer
           nullable: true
+        bridge_device_id:
+          type: string
+          maxLength: 64
       required:
       - member_id
     CheckInOutput:
@@ -9091,6 +9364,10 @@ components:
         staff_id:
           type: string
           format: uuid
+        device_ids:
+          type: array
+          items:
+            type: string
       required:
       - staff_id
     DeviceControllerOutput:
@@ -9108,6 +9385,10 @@ components:
           type: string
         device_admin:
           type: boolean
+        device_ids:
+          type: array
+          items:
+            type: string
       required:
       - device_admin
       - fingerprint_status
@@ -9155,6 +9436,77 @@ components:
       - device_keypad_id
       - device_pin
       - pushed
+    DeviceRegistryListOutput:
+      type: object
+      properties:
+        count:
+          type: integer
+        devices:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceRegistryOutput'
+      required:
+      - count
+      - devices
+    DeviceRegistryOutput:
+      type: object
+      properties:
+        id:
+          type: string
+        bridge_device_id:
+          type: string
+        online:
+          type: boolean
+        bridge_ok:
+          type: boolean
+        name:
+          type: string
+        serial:
+          type: string
+        firmware:
+          type: string
+        user_count:
+          type: integer
+        ip:
+          type: string
+        port:
+          type: integer
+        attendance_role:
+          type: string
+        sync_templates:
+          type: boolean
+        fp_version:
+          type: integer
+          nullable: true
+        pin_width:
+          type: integer
+          nullable: true
+        pending_sync_count:
+          type: integer
+        rejected_sync_count:
+          type: integer
+        last_seen_at:
+          type: string
+          format: date-time
+          nullable: true
+        heartbeat_age_sec:
+          type: integer
+          nullable: true
+        message:
+          type: string
+      required:
+      - attendance_role
+      - bridge_device_id
+      - bridge_ok
+      - firmware
+      - id
+      - ip
+      - name
+      - online
+      - port
+      - serial
+      - sync_templates
+      - user_count
     DeviceStatusOutput:
       type: object
       properties:
@@ -9183,6 +9535,11 @@ components:
         heartbeat_age_sec:
           type: integer
           nullable: true
+        devices:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
       required:
       - bridge_ok
       - firmware
@@ -9205,6 +9562,9 @@ components:
           maxLength: 16
         device_id:
           type: string
+        defer_sync:
+          type: boolean
+          default: false
       required:
       - finger_id
     EnrollInteractiveOutput:
@@ -9222,6 +9582,13 @@ components:
           type: array
           items:
             type: integer
+        source_device_id:
+          type: string
+        sync_results:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
       required:
       - enrolled
       - finger_id
@@ -9455,6 +9822,17 @@ components:
       required:
       - id
       - platform
+    FingerprintDeleteSyncInput:
+      type: object
+      properties:
+        finger_id:
+          type: integer
+          maximum: 9
+          minimum: 0
+        source_device_id:
+          type: string
+      required:
+      - finger_id
     FingerprintInput:
       type: object
       properties:
@@ -9472,6 +9850,33 @@ components:
           x-spec-enum-id: 342c752786d558ec
       required:
       - status
+    FingerprintSyncInput:
+      type: object
+      properties:
+        device_id:
+          type: string
+        source_device_id:
+          type: string
+    FingerprintSyncOutput:
+      type: object
+      properties:
+        fingerprint_status:
+          type: string
+        finger_indexes:
+          type: array
+          items:
+            type: integer
+        source_device_id:
+          type: string
+        sync_results:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+      required:
+      - finger_indexes
+      - fingerprint_status
+      - sync_results
     FitnessProfile:
       type: object
       properties:
@@ -10625,6 +11030,11 @@ components:
             type: integer
         fingerprint_status:
           type: string
+        sync_results:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
       required:
       - finger_indexes
       - fingerprint_status
@@ -11970,6 +12380,23 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CreateCycleDayInput'
+    PatchedDeviceRegistryPatchInput:
+      type: object
+      properties:
+        attendance_role:
+          enum:
+          - check_in
+          - check_out
+          - both
+          type: string
+          description: '* `check_in` - check_in
+
+            * `check_out` - check_out
+
+            * `both` - both'
+          x-spec-enum-id: 5f4dcb3955314cad
+        sync_templates:
+          type: boolean
     PatchedExercise:
       type: object
       properties:
@@ -13976,6 +14403,60 @@ components:
       - permissions
       - phone_e164
       - short_id
+    StaffDeviceGrantItem:
+      type: object
+      properties:
+        device_id:
+          type: string
+        bridge_device_id:
+          type: string
+        is_controller:
+          type: boolean
+      required:
+      - is_controller
+    StaffDeviceGrantRow:
+      type: object
+      properties:
+        device_id:
+          type: string
+        bridge_device_id:
+          type: string
+        name:
+          type: string
+        is_controller:
+          type: boolean
+      required:
+      - bridge_device_id
+      - device_id
+      - is_controller
+      - name
+    StaffDeviceGrantsInput:
+      type: object
+      properties:
+        grants:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffDeviceGrantItem'
+      required:
+      - grants
+    StaffDeviceGrantsOutput:
+      type: object
+      properties:
+        staff_id:
+          type: string
+        short_id:
+          type: string
+        device_admin:
+          type: boolean
+        devices:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffDeviceGrantRow'
+      required:
+      - device_admin
+      - devices
+      - short_id
+      - staff_id
     StaffInput:
       type: object
       properties:

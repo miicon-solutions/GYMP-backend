@@ -1264,6 +1264,39 @@ def test_send_fcm_uses_bangla_human_copy(member):
 
 
 @pytest.mark.django_db
+def test_mirror_notify_allowlist_skips_other_users(settings, member, other_member, staff):
+    settings.MIRROR_NOTIFY_MEMBER_ID = "PF-0005"
+    member.member_profile.member_id = "PF-0005"
+    member.member_profile.save(update_fields=["member_id"])
+    register_device(member, "token-mirror-ok", "android")
+    register_device(other_member, "token-mirror-other", "android")
+    register_device(staff, "token-mirror-staff", "android")
+    allowed = create_notification(
+        member, code="cash_request_rejected", related_object_id="mirror-ok", push=False, sms=False
+    )
+    blocked_member = create_notification(
+        other_member,
+        code="cash_request_rejected",
+        related_object_id="mirror-other",
+        push=False,
+        sms=False,
+    )
+    blocked_staff = create_notification(
+        staff, code="cash_request", related_object_id="mirror-staff", push=False, sms=False
+    )
+    with patch("notifications.services._send_fcm") as send_fcm:
+        assert send_fcm_for_notification(allowed.pk)["sent"] == 1
+        assert send_fcm_for_notification(blocked_member.pk)["skipped"] == "mirror_allowlist"
+        assert send_fcm_for_notification(blocked_staff.pk)["skipped"] == "mirror_allowlist"
+        send_fcm.assert_called_once()
+    settings.SMS_NET_BD_API_KEY = "test-key"
+    with patch("accounts.providers.send_sms_message") as send_sms:
+        assert send_sms_for_notification(allowed.pk)["sent"] == 1
+        assert send_sms_for_notification(blocked_member.pk)["skipped"] == "mirror_allowlist"
+        send_sms.assert_called_once()
+
+
+@pytest.mark.django_db
 def test_send_sms_for_notification_respects_opt_out(member):
     profile = member.member_profile
     profile.sms_enabled = False

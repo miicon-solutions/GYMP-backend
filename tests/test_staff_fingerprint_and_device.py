@@ -85,6 +85,57 @@ def test_delete_staff_template_sets_pending(client, staff, super_admin, settings
     assert resp.data["fingerprint_status"] == "pending"
 
 
+def test_staff_defer_sync_enroll_and_sync(client, staff, super_admin, settings):
+    settings.ZKTECO_BRIDGE_URL = "http://bridge.test"
+    settings.ZKTECO_BRIDGE_KEY = "test-key"
+    template_b64 = base64.b64encode(b"captured-staff-template").decode()
+    client.force_authenticate(super_admin)
+    with (
+        patch("biometrics.bridge.require_device_online", return_value=None),
+        patch(
+            "biometrics.bridge.enroll_session",
+            return_value={
+                "ok": True,
+                "finger_id": 2,
+                "templates": {"2": template_b64},
+                "device_id": "dev-f19",
+            },
+        ),
+        patch("biometrics.fanout.fanout_staff") as fanout,
+    ):
+        resp = client.post(
+            f"/api/v1/admin/staff/{staff.pk}/fingerprint/enroll/",
+            {"finger_id": 2, "device_id": "dev-f19", "defer_sync": True},
+            format="json",
+        )
+    assert resp.status_code == 200
+    assert resp.data["enrolled"] is True
+    assert resp.data["sync_results"] == []
+    fanout.assert_not_called()
+    assert StaffBiometricTemplate.objects.filter(staff=staff.staff_profile, finger_index=2).exists()
+
+    with patch(
+        "biometrics.fanout.fanout_staff",
+        return_value=[
+            {
+                "device_id": "dev-sense",
+                "bridge_device_id": "dev-sense",
+                "device_name": "SenseFace 2A",
+                "status": "pending",
+                "needs_enroll": False,
+            }
+        ],
+    ) as fanout:
+        sync = client.post(
+            f"/api/v1/admin/staff/{staff.pk}/fingerprint/sync/",
+            {"source_device_id": "dev-f19"},
+            format="json",
+        )
+    assert sync.status_code == 200
+    assert sync.data["sync_results"][0]["bridge_device_id"] == "dev-sense"
+    fanout.assert_called()
+
+
 def test_device_checkin_resolves_staff_short_id(client, staff):
     short_id = staff.staff_profile.short_id
     at = timezone.now()

@@ -17,6 +17,35 @@ from schedules.models import SplitPlannerCycle
 from workouts.models import WorkoutSession, WorkoutSet
 
 AUTO_SESSION_CAP_MINUTES = 120
+PUNCH_DEBOUNCE_SECONDS = 8
+MIN_CHECKOUT_MINUTES = 2
+
+
+def _punch_device_id(data) -> str:
+    return str(data.get("bridge_device_id") or "").strip()
+
+
+def _attendance_role(data) -> str:
+    from biometrics.models import FingerprintDevice
+
+    device_id = _punch_device_id(data)
+    if not device_id:
+        return FingerprintDevice.ROLE_BOTH
+    device = FingerprintDevice.objects.filter(bridge_device_id=device_id).first()
+    if device is None:
+        return FingerprintDevice.ROLE_BOTH
+    return device.attendance_role or FingerprintDevice.ROLE_BOTH
+
+
+def _recent_same_device_punch(punches, *, at, device_id: str) -> bool:
+    if not device_id:
+        return False
+    window_start = at - timedelta(seconds=PUNCH_DEBOUNCE_SECONDS)
+    return punches.filter(
+        bridge_device_id=device_id,
+        punched_at__gte=window_start,
+        punched_at__lte=at,
+    ).exists()
 
 
 def resolve_visit_duration(checkin: CheckIn, now=None) -> tuple[int, bool]:
@@ -363,9 +392,20 @@ def month_attendance(user, year, month):
 @transaction.atomic
 def record_checkout(data):
     """Record-only exit scan. Exit is never blocked behind a scan or membership status (Suggestion 2)."""
-    member = get_object_or_404(
-        MemberProfile.objects.select_for_update(), member_id=data["member_id"]
-    )
+    display_id = str(data.get("member_id") or "").strip()
+    member = None
+    if display_id.isdigit():
+        from biometrics.pins import keypad_lookup_ids
+
+        member = (
+            MemberProfile.objects.select_for_update()
+            .filter(device_keypad_id__in=keypad_lookup_ids(display_id))
+            .first()
+        )
+    if member is None:
+        member = get_object_or_404(
+            MemberProfile.objects.select_for_update(), member_id=display_id
+        )
     at = data.get("checked_out_at") or data.get("checked_in_at") or timezone.now()
     day = at.astimezone(DHAKA).date()
     source = data.get("source", "device")
@@ -404,6 +444,12 @@ def record_checkout(data):
             auto_closed=False,
         )
 
+    CheckInPunch.objects.get_or_create(
+        check_in=row,
+        punched_at=at,
+        defaults={"source": source, "bridge_device_id": _punch_device_id(data)},
+    )
+    punches = list(row.punches.order_by("punched_at").values_list("punched_at", flat=True))
     return {
         "member_uuid": str(member.user_id),
         "member_id": member.member_id,
@@ -411,9 +457,11 @@ def record_checkout(data):
         "recorded": True,
         "checked_in_at": row.checked_in_at,
         "last_punch_at": row.last_punch_at or row.checked_in_at,
+        "punches": punches,
         "checked_out_at": row.checked_out_at,
         "duration_minutes": row.duration_minutes,
         "exit_only_record": True,
+        "subject": "member",
     }
 
 
@@ -424,6 +472,19 @@ def record_staff_checkin(staff: StaffProfile, data) -> dict:
     at = data.get("checked_in_at") or timezone.now()
     day = at.astimezone(DHAKA).date()
     source = data.get("source", "device")
+    role = _attendance_role(data)
+    device_id = _punch_device_id(data)
+    existing = StaffCheckIn.objects.filter(staff=staff, check_in_date=day).first()
+    if existing and _recent_same_device_punch(existing.punches, at=at, device_id=device_id):
+        return _staff_checkin_payload(staff, existing, recorded=False)
+    if role == "check_out":
+        if (
+            existing
+            and existing.checked_out_at is None
+            and (at - existing.checked_in_at).total_seconds() < MIN_CHECKOUT_MINUTES * 60
+        ):
+            return _staff_checkin_payload(staff, existing, recorded=False)
+        return record_staff_checkout(staff, data, at=at, day=day, source=source)
     row, created = StaffCheckIn.objects.get_or_create(
         staff=staff,
         check_in_date=day,
@@ -441,7 +502,7 @@ def record_staff_checkin(staff: StaffProfile, data) -> dict:
     _, punch_created = StaffCheckInPunch.objects.get_or_create(
         check_in=row,
         punched_at=at,
-        defaults={"source": source},
+        defaults={"source": source, "bridge_device_id": _punch_device_id(data)},
     )
     # Single-use staff PIN: rotate after a password unlock so shared creds die.
     if (
@@ -475,6 +536,55 @@ def record_staff_checkin(staff: StaffProfile, data) -> dict:
         "duration_minutes": row.duration_minutes,
         "subject": "staff",
     }
+
+
+def _staff_checkin_payload(staff: StaffProfile, row: StaffCheckIn, *, recorded: bool) -> dict:
+    punches = list(row.punches.order_by("punched_at").values_list("punched_at", flat=True))
+    return {
+        "member_uuid": str(staff.user_id),
+        "member_id": staff.short_id,
+        "day": row.check_in_date,
+        "recorded": recorded,
+        "checked_in_at": row.checked_in_at,
+        "last_punch_at": row.last_punch_at or row.checked_in_at,
+        "punches": punches,
+        "checked_out_at": row.checked_out_at,
+        "duration_minutes": row.duration_minutes,
+        "subject": "staff",
+    }
+
+
+def record_staff_checkout(staff: StaffProfile, data, *, at, day, source: str) -> dict:
+    row = StaffCheckIn.objects.filter(staff=staff, check_in_date=day).first()
+    if row:
+        row.checked_out_at = max(at, row.checked_in_at)
+        raw_mins = max(1, int((row.checked_out_at - row.checked_in_at).total_seconds() // 60))
+        row.duration_minutes = min(raw_mins, 480)
+        row.last_punch_at = at
+        row.save(
+            update_fields=[
+                "checked_out_at",
+                "duration_minutes",
+                "last_punch_at",
+                "updated_at",
+            ]
+        )
+    else:
+        row = StaffCheckIn.objects.create(
+            staff=staff,
+            check_in_date=day,
+            checked_in_at=at - timedelta(minutes=60),
+            last_punch_at=at,
+            checked_out_at=at,
+            source=source,
+            duration_minutes=60,
+        )
+    StaffCheckInPunch.objects.get_or_create(
+        check_in=row,
+        punched_at=at,
+        defaults={"source": source, "bridge_device_id": _punch_device_id(data)},
+    )
+    return _staff_checkin_payload(staff, row, recorded=True)
 
 
 @transaction.atomic
@@ -520,20 +630,63 @@ def record_checkin(data):
         member = get_object_or_404(
             MemberProfile.objects.select_for_update(), member_id=display_id
         )
-    if member.membership_status in {"none", "pending_payment"}:
-        raise PermissionDenied("Membership payment is required before checking in.")
-    if member.membership_status == "expired":
-        raise PermissionDenied("Membership has expired. Renew before checking in.")
     at = data.get("checked_in_at") or timezone.now()
     day = at.astimezone(DHAKA).date()
-    # Status lag: still marked active but expires_on already passed (Dhaka calendar).
-    if (
-        member.membership_status == "active"
-        and member.expires_on is not None
-        and member.expires_on < day
-    ):
-        raise PermissionDenied("Membership has expired. Renew before checking in.")
+    role = _attendance_role(data)
+    if role != "check_out":
+        if member.membership_status in {"none", "pending_payment"}:
+            raise PermissionDenied("Membership payment is required before checking in.")
+        if member.membership_status == "expired":
+            raise PermissionDenied("Membership has expired. Renew before checking in.")
+        # Status lag: still marked active but expires_on already passed (Dhaka calendar).
+        if (
+            member.membership_status == "active"
+            and member.expires_on is not None
+            and member.expires_on < day
+        ):
+            raise PermissionDenied("Membership has expired. Renew before checking in.")
     source = data.get("source", "device")
+    device_id = _punch_device_id(data)
+    existing = CheckIn.objects.filter(member=member, check_in_date=day).first()
+    if existing and _recent_same_device_punch(existing.punches, at=at, device_id=device_id):
+        return {
+            "member_uuid": str(member.user_id),
+            "member_id": member.member_id,
+            "day": existing.check_in_date,
+            "recorded": False,
+            "checked_in_at": existing.checked_in_at,
+            "last_punch_at": existing.last_punch_at or existing.checked_in_at,
+            "punches": list(
+                existing.punches.order_by("punched_at").values_list("punched_at", flat=True)
+            ),
+            "checked_out_at": existing.checked_out_at,
+            "duration_minutes": existing.duration_minutes,
+            "subject": "member",
+        }
+    if role == "check_out":
+        if (
+            existing
+            and existing.checked_out_at is None
+            and (at - existing.checked_in_at).total_seconds() < MIN_CHECKOUT_MINUTES * 60
+        ):
+            return {
+                "member_uuid": str(member.user_id),
+                "member_id": member.member_id,
+                "day": existing.check_in_date,
+                "recorded": False,
+                "checked_in_at": existing.checked_in_at,
+                "last_punch_at": existing.last_punch_at or existing.checked_in_at,
+                "punches": list(
+                    existing.punches.order_by("punched_at").values_list("punched_at", flat=True)
+                ),
+                "checked_out_at": existing.checked_out_at,
+                "duration_minutes": existing.duration_minutes,
+                "subject": "member",
+            }
+        checkout = dict(data)
+        checkout["member_id"] = member.member_id
+        checkout["checked_out_at"] = at
+        return record_checkout(checkout)
     row, created = CheckIn.objects.get_or_create(
         member=member,
         check_in_date=day,
@@ -551,7 +704,7 @@ def record_checkin(data):
     _, punch_created = CheckInPunch.objects.get_or_create(
         check_in=row,
         punched_at=at,
-        defaults={"source": source},
+        defaults={"source": source, "bridge_device_id": _punch_device_id(data)},
     )
     # Single-use member PIN: rotate after a password unlock so shared creds die.
     if punch_created and source == "device":

@@ -1637,6 +1637,15 @@ def send_fcm_for_notification(notification_id) -> dict:
         notif = MemberNotification.objects.select_related("user").get(pk=notification_id)
     except MemberNotification.DoesNotExist:
         return {"sent": 0, "failed": 0, "skipped": "missing"}
+    from accounts.providers import mirror_push_allowed
+
+    if not mirror_push_allowed(notif.user):
+        logger.info(
+            "FCM skipped notification %s for user %s: mirror allowlist",
+            notification_id,
+            notif.user_id,
+        )
+        return {"sent": 0, "failed": 0, "skipped": "mirror_allowlist"}
     if not _user_push_enabled(notif.user):
         return {"sent": 0, "failed": 0, "skipped": "push_disabled"}
     tokens = list(
@@ -1745,6 +1754,15 @@ def send_sms_for_notification(notification_id) -> dict:
             notif.user_id,
         )
         return {"sent": 0, "failed": 0, "skipped": "no_phone"}
+    from accounts.providers import mirror_sms_allowed
+
+    if not mirror_sms_allowed(phone):
+        logger.info(
+            "SMS skipped notification %s for user %s: mirror allowlist",
+            notification_id,
+            notif.user_id,
+        )
+        return {"sent": 0, "failed": 0, "skipped": "mirror_allowlist"}
     if not settings.SMS_NET_BD_API_KEY:
         logger.warning(
             "SMS skipped notification %s (%s): SMS_NET_BD_API_KEY is not configured",
