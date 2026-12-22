@@ -26,9 +26,7 @@ class MemberNotificationSerializer(serializers.ModelSerializer):
 class FcmDeviceInput(serializers.Serializer):
     token = serializers.CharField(max_length=512)
     platform = serializers.ChoiceField(choices=DEVICE_PLATFORMS)
-    language = serializers.ChoiceField(
-        choices=[("bn", "bn"), ("en", "en")], required=False
-    )
+    language = serializers.ChoiceField(choices=[("bn", "bn"), ("en", "en")], required=False)
 
 
 class FcmDeviceDeleteInput(serializers.Serializer):
@@ -77,9 +75,7 @@ class AdminAnnouncementInput(serializers.Serializer):
 
     def validate(self, attrs):
         if attrs["scope"] == "member" and not attrs.get("member_id"):
-            raise serializers.ValidationError(
-                {"member_id": "Required when scope is member."}
-            )
+            raise serializers.ValidationError({"member_id": "Required when scope is member."})
         return attrs
 
 
@@ -123,6 +119,14 @@ class AdminAnnouncementResendSmsOutput(serializers.Serializer):
     sms_skipped_no_phone = serializers.IntegerField()
 
 
+class StaffPushTestOutput(serializers.Serializer):
+    notification_id = serializers.UUIDField()
+    push_sent = serializers.IntegerField()
+    push_failed = serializers.IntegerField()
+    push_skipped = serializers.CharField(allow_null=True, required=False)
+    errors = serializers.ListField(child=serializers.CharField(), required=False)
+
+
 class OpsAlertRecipientSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     name = serializers.CharField()
@@ -145,7 +149,9 @@ class OpsAlertSettingsUpdateInput(serializers.Serializer):
     )
 
 
-def announcement_payload(campaign: StaffAnnouncement, *, recipient_count: int | None = None) -> dict:
+def announcement_payload(
+    campaign: StaffAnnouncement, *, recipient_count: int | None = None
+) -> dict:
     if recipient_count is None:
         recipient_count = MemberNotification.objects.filter(
             code="announcement",

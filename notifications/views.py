@@ -3,7 +3,7 @@ from rest_framework import generics
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from core.api import StaffPermission, SuperOnly
+from core.api import AdminOnly, StaffPermission, SuperOnly
 from notifications import services
 from notifications.models import StaffAnnouncement
 from notifications.serializers import (
@@ -15,6 +15,7 @@ from notifications.serializers import (
     AdminAnnouncementUpdateInput,
     OpsAlertSettingsSerializer,
     OpsAlertSettingsUpdateInput,
+    StaffPushTestOutput,
     announcement_payload,
 )
 
@@ -281,6 +282,35 @@ class AnnouncementResendSms(generics.GenericAPIView):
         return Response(services.resend_announcement_sms(request.user, self.kwargs["pk"]))
 
 
+_STAFF_PUSH_TEST_RESPONSE = OpenApiExample(
+    "Self-test delivered",
+    value={
+        "notification_id": _STAFF_ID,
+        "push_sent": 1,
+        "push_failed": 0,
+        "push_skipped": None,
+    },
+    response_only=True,
+    status_codes=["200"],
+)
+
+
+class StaffPushTestView(APIView):
+    """Send a test FCM to the signed-in staff user's own registered devices."""
+
+    permission_classes = [AdminOnly]
+
+    @extend_schema(
+        request=None,
+        responses={200: StaffPushTestOutput},
+        tags=["notifications"],
+        operation_id="admin_notifications_test_push",
+        examples=[_STAFF_PUSH_TEST_RESPONSE],
+    )
+    def post(self, request):
+        return Response(services.send_staff_push_test(request.user))
+
+
 class OpsAlertSettingsView(APIView):
     """Super-only shared ops-alert recipient list + event toggles."""
 
@@ -304,6 +334,4 @@ class OpsAlertSettingsView(APIView):
     def put(self, request):
         serializer = OpsAlertSettingsUpdateInput(data=request.data)
         serializer.is_valid(raise_exception=True)
-        return Response(
-            services.update_ops_alert_settings(request.user, serializer.validated_data)
-        )
+        return Response(services.update_ops_alert_settings(request.user, serializer.validated_data))

@@ -104,6 +104,9 @@ core/             # shared API helpers, middleware, permissions
   pending), `update` (accept / reject).
 - **Notifications / FCM / SMS:** member **and** staff feed + device tokens
   (`GET/POST …/member/notifications/`, `POST/DELETE …/member/devices/fcm/`)
+  + staff self-test push (`POST /api/v1/admin/notifications/test-push/`,
+  `AdminOnly`, `code=push_test` to the caller’s own devices; bypasses local
+  `MIRROR_NOTIFY_MEMBER_ID` for that send only; 5/min throttle)
   + staff announcement campaigns — see `docs/features/notifications.md` and
   `/openapi/v1/notifications.yaml`. `StaffAnnouncement` fans out
   `MemberNotification` rows (`code=announcement`, `related_object_id=campaign`).

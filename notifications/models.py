@@ -29,6 +29,7 @@ NOTIFICATION_CODES = [
     ("music_request_staff_approved", "music_request_staff_approved"),
     ("music_request_staff_rejected", "music_request_staff_rejected"),
     ("attendance_session_complete", "attendance_session_complete"),
+    ("push_test", "push_test"),
 ]
 
 ANNOUNCEMENT_SCOPES = [

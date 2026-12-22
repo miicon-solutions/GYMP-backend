@@ -144,6 +144,13 @@ CATALOG = {
         True,
         False,
     ),
+    "push_test": (
+        "general",
+        "notifPushTestTitle",
+        "notifPushTestBody",
+        True,
+        False,
+    ),
 }
 
 # English plain-text SMS bodies (always EN wording). {amount} is full ৳… string.
@@ -151,8 +158,7 @@ SMS_TEMPLATES = {
     "payment_received": "Pure Fitness: We received your payment of {amount}. Thank you!",
     "payment_received_fallback": "Pure Fitness: We received your membership payment. Thank you!",
     "cash_request_rejected": (
-        "Pure Fitness: Your cash payment request was not approved. "
-        "Please visit reception for help."
+        "Pure Fitness: Your cash payment request was not approved. Please visit reception for help."
     ),
     "membership_expiring": (
         "Pure Fitness: Your plan expires in {days} days. Renew anytime to stay active."
@@ -284,6 +290,10 @@ PUSH_TEMPLATES = {
             "সেশন সম্পন্ন",
             "আজ আপনি {minutes} মিনিট ওয়ার্কআউট করেছেন। শক্তিশালী কাজ — এখন ভালো করে বিশ্রাম নিন!",
         ),
+        "push_test": (
+            "টেস্ট নোটিফিকেশন",
+            "এই ডিভাইসে পুশ নোটিফিকেশন কাজ করছে।",
+        ),
     },
     "en": {
         "payment_received": (
@@ -398,6 +408,10 @@ PUSH_TEMPLATES = {
             "Session complete",
             "You trained {minutes} minutes today. Strong work — recover well!",
         ),
+        "push_test": (
+            "Test notification",
+            "Push notifications are working on this device.",
+        ),
     },
 }
 
@@ -419,7 +433,7 @@ def _format_amount_param(raw, language: str) -> str | None:
 
     try:
         return format_taka_localized(int(raw), language)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         # Already a formatted string (or non-int) — localize digits only for bn.
         from payments.services import to_localized_digits
 
@@ -451,9 +465,7 @@ def mark_read(user, notification_id):
 
 
 def mark_all_read(user) -> dict:
-    updated = MemberNotification.objects.filter(user=user, is_unread=True).update(
-        is_unread=False
-    )
+    updated = MemberNotification.objects.filter(user=user, is_unread=True).update(is_unread=False)
     return {"updated": updated}
 
 
@@ -618,9 +630,7 @@ def format_push(notif: MemberNotification) -> tuple[str, str]:
         expires_on = params.get("expiresOn")
         if expires_on:
             title, body = _push_pair(lang, "membership_expired")
-            return title, body.format(
-                expiresOn=_localize_number_param(expires_on, lang)
-            )
+            return title, body.format(expiresOn=_localize_number_param(expires_on, lang))
         return _push_pair(lang, "membership_expired_fallback")
     if code == "admin_enrollment":
         title, body = _push_pair(lang, "admin_enrollment")
@@ -632,9 +642,7 @@ def format_push(notif: MemberNotification) -> tuple[str, str]:
         )
     if code == "admin_daily_enrollments":
         title, body = _push_pair(lang, "admin_daily_enrollments")
-        amount = _format_amount_param(params.get("amount"), lang) or _format_amount_param(
-            0, lang
-        )
+        amount = _format_amount_param(params.get("amount"), lang) or _format_amount_param(0, lang)
         return title, body.format(
             tz=params.get("tz") or params.get("tzLabel") or "Dhaka",
             count=_localize_number_param(params.get("count"), lang),
@@ -680,6 +688,8 @@ def format_push(notif: MemberNotification) -> tuple[str, str]:
             band = "solid"
         title, body = _push_pair(lang, f"attendance_session_complete_{band}")
         return title, body.format(minutes=minutes)
+    if code == "push_test":
+        return _push_pair(lang, "push_test")
     return "Pure Fitness", ""
 
 
@@ -740,9 +750,7 @@ def _staff_with_cash_request_view():
 
     return [
         u
-        for u in User.objects.filter(role="admin", is_active=True).select_related(
-            "staff_profile"
-        )
+        for u in User.objects.filter(role="admin", is_active=True).select_related("staff_profile")
         if staff_has_permission(u, "cash_requests.view")
     ]
 
@@ -761,9 +769,7 @@ def notify_staff_cash_request(request_id) -> dict:
     from payments.models import CashPaymentRequest
 
     try:
-        req = CashPaymentRequest.objects.select_related("member__user", "plan").get(
-            pk=request_id
-        )
+        req = CashPaymentRequest.objects.select_related("member__user", "plan").get(pk=request_id)
     except CashPaymentRequest.DoesNotExist:
         logger.warning("Staff cash-request notify skipped: missing request %s", request_id)
         return {"sent": 0, "failed": 0, "skipped": "missing"}
@@ -829,9 +835,7 @@ def notify_staff_cash_request_resolved(actor, request_id, *, accepted: bool) -> 
     try:
         req = CashPaymentRequest.objects.select_related("member__user").get(pk=request_id)
     except CashPaymentRequest.DoesNotExist:
-        logger.warning(
-            "Staff cash-request resolve notify skipped: missing request %s", request_id
-        )
+        logger.warning("Staff cash-request resolve notify skipped: missing request %s", request_id)
         return {"sent": 0, "failed": 0, "skipped": "missing"}
 
     member = req.member
@@ -842,16 +846,12 @@ def notify_staff_cash_request_resolved(actor, request_id, *, accepted: bool) -> 
     related = str(req.pk)
     code = "cash_request_accepted" if accepted else "cash_request_staff_rejected"
     title_key = (
-        "notifCashRequestAcceptedTitle"
-        if accepted
-        else "notifCashRequestStaffRejectedTitle"
+        "notifCashRequestAcceptedTitle" if accepted else "notifCashRequestStaffRejectedTitle"
     )
 
     recipients = _staff_with_cash_request_view()
     if not recipients:
-        logger.warning(
-            "Staff cash-request resolve notify skipped: no permitted staff (%s)", code
-        )
+        logger.warning("Staff cash-request resolve notify skipped: no permitted staff (%s)", code)
         return {"sent": 0, "failed": 0, "skipped": "no_recipients"}
 
     sent = 0
@@ -905,9 +905,7 @@ def _staff_with_music_view():
 
     return [
         u
-        for u in User.objects.filter(role="admin", is_active=True).select_related(
-            "staff_profile"
-        )
+        for u in User.objects.filter(role="admin", is_active=True).select_related("staff_profile")
         if staff_has_permission(u, "music.view")
     ]
 
@@ -1016,9 +1014,7 @@ def notify_staff_music_request_resolved(actor, item_id, *, approved: bool) -> di
     try:
         item = MusicQueueItem.objects.select_related("user").get(pk=item_id)
     except MusicQueueItem.DoesNotExist:
-        logger.warning(
-            "Staff music-request resolve notify skipped: missing item %s", item_id
-        )
+        logger.warning("Staff music-request resolve notify skipped: missing item %s", item_id)
         return {"sent": 0, "failed": 0, "skipped": "missing"}
 
     track = (item.title or "").strip() or "Song"
@@ -1026,16 +1022,12 @@ def notify_staff_music_request_resolved(actor, item_id, *, approved: bool) -> di
     related = str(item.pk)
     code = "music_request_staff_approved" if approved else "music_request_staff_rejected"
     title_key = (
-        "notifMusicRequestStaffApprovedTitle"
-        if approved
-        else "notifMusicRequestStaffRejectedTitle"
+        "notifMusicRequestStaffApprovedTitle" if approved else "notifMusicRequestStaffRejectedTitle"
     )
 
     recipients = _staff_with_music_view()
     if not recipients:
-        logger.warning(
-            "Staff music-request resolve notify skipped: no permitted staff (%s)", code
-        )
+        logger.warning("Staff music-request resolve notify skipped: no permitted staff (%s)", code)
         return {"sent": 0, "failed": 0, "skipped": "no_recipients"}
 
     sent = 0
@@ -1099,9 +1091,9 @@ def ops_alert_recipients():
     if not ids:
         return []
     return list(
-        User.objects.filter(
-            pk__in=ids, role="admin", is_active=True
-        ).select_related("staff_profile")
+        User.objects.filter(pk__in=ids, role="admin", is_active=True).select_related(
+            "staff_profile"
+        )
     )
 
 
@@ -1110,9 +1102,9 @@ def get_ops_alert_settings() -> dict:
 
     settings_row = AdminOpsAlertSettings.load()
     recipients = []
-    for link in AdminOpsAlertRecipient.objects.select_related(
-        "user__staff_profile"
-    ).order_by("created_at"):
+    for link in AdminOpsAlertRecipient.objects.select_related("user__staff_profile").order_by(
+        "created_at"
+    ):
         user = link.user
         profile = getattr(user, "staff_profile", None)
         recipients.append(
@@ -1149,9 +1141,7 @@ def update_ops_alert_settings(actor, data: dict) -> dict:
     if "recipient_ids" in data:
         raw_ids = data["recipient_ids"] or []
         users = list(
-            User.objects.filter(pk__in=raw_ids, role="admin").select_related(
-                "staff_profile"
-            )
+            User.objects.filter(pk__in=raw_ids, role="admin").select_related("staff_profile")
         )
         found = {u.pk for u in users}
         missing = [str(i) for i in raw_ids if i not in found]
@@ -1167,11 +1157,7 @@ def update_ops_alert_settings(actor, data: dict) -> dict:
                 )
             )
             AdminOpsAlertRecipient.objects.bulk_create(
-                [
-                    AdminOpsAlertRecipient(user=u)
-                    for u in users
-                    if u.pk not in existing
-                ]
+                [AdminOpsAlertRecipient(user=u) for u in users if u.pk not in existing]
             )
     return get_ops_alert_settings()
 
@@ -1215,13 +1201,9 @@ def _first_payment_queryset(*, since=None, until=None, on_date=None, tz_name=Non
         )
     else:
         if since is not None:
-            qs = qs.filter(
-                Q(paid_at__gte=since) | Q(paid_at__isnull=True, created_at__gte=since)
-            )
+            qs = qs.filter(Q(paid_at__gte=since) | Q(paid_at__isnull=True, created_at__gte=since))
         if until is not None:
-            qs = qs.filter(
-                Q(paid_at__lt=until) | Q(paid_at__isnull=True, created_at__lt=until)
-            )
+            qs = qs.filter(Q(paid_at__lt=until) | Q(paid_at__isnull=True, created_at__lt=until))
     return qs.order_by("paid_at", "created_at")
 
 
@@ -1250,9 +1232,7 @@ def notify_admin_enrollments_batch() -> dict:
         ).values_list("related_object_id", flat=True)
     )
 
-    today_count = (
-        _first_payment_queryset(on_date=today).count()
-    )
+    today_count = _first_payment_queryset(on_date=today).count()
     # Running count includes payments already notified today; for each new one
     # we report today's total at send time (stable within a batch pass).
     sent = 0
@@ -1383,10 +1363,53 @@ def unregister_all_devices(user) -> dict:
     return {"deleted": deleted}
 
 
+def _firebase_unconfigured(errors: list[str]) -> bool:
+    blob = " ".join(errors).lower()
+    return "firebase credentials" in blob
+
+
+def send_staff_push_test(user) -> dict:
+    """Send a self-test FCM to the signed-in staff user's registered devices."""
+    require_admin(user)
+    from accounts.services import throttle
+
+    throttle(f"push-test:{user.pk}", 5, 60)
+
+    notif = create_notification(
+        user,
+        code="push_test",
+        push=False,
+        sms=False,
+    )
+    if notif is None:
+        raise ValidationError({"detail": "Could not create the test notification."})
+
+    result = send_fcm_for_notification(notif.pk, bypass_mirror=True)
+    sent = int(result.get("sent") or 0)
+    failed = int(result.get("failed") or 0)
+    skipped = result.get("skipped")
+    errors = [str(item) for item in (result.get("errors") or []) if item]
+    if skipped is None and sent == 0 and failed > 0 and _firebase_unconfigured(errors):
+        skipped = "unconfigured"
+        failed = 0
+
+    if not notif.send_push:
+        notif.send_push = True
+        notif.save(update_fields=["send_push", "updated_at"])
+
+    payload = {
+        "notification_id": str(notif.pk),
+        "push_sent": sent,
+        "push_failed": failed,
+        "push_skipped": skipped,
+    }
+    if errors and skipped != "unconfigured":
+        payload["errors"] = errors
+    return payload
+
+
 def list_announcements():
-    return StaffAnnouncement.objects.select_related(
-        "created_by", "created_by__staff_profile"
-    ).all()
+    return StaffAnnouncement.objects.select_related("created_by", "created_by__staff_profile").all()
 
 
 def get_announcement(announcement_id) -> StaffAnnouncement:
@@ -1653,9 +1676,7 @@ def notify_membership_expiry_batch(*, today=None) -> dict:
             out = revoke_member_device_access(
                 profile,
                 wait=False,
-                idempotency_key=(
-                    f"expire-revoke:{profile.member_id}:{expired_on.isoformat()}"
-                ),
+                idempotency_key=(f"expire-revoke:{profile.member_id}:{expired_on.isoformat()}"),
             )
             if out.get("revoked"):
                 revoked += 1
@@ -1666,9 +1687,7 @@ def notify_membership_expiry_batch(*, today=None) -> dict:
                     out,
                 )
         except Exception:  # noqa: BLE001
-            logger.exception(
-                "expire revoke unexpected failure member=%s", profile.member_id
-            )
+            logger.exception("expire revoke unexpected failure member=%s", profile.member_id)
 
     # Already-expired (e.g. reconcile flipped first, or cron lagged >1 day):
     # ensure membership_expired exists for expires_on < today. Dedupe key is
@@ -1696,7 +1715,7 @@ def notify_membership_expiry_batch(*, today=None) -> dict:
     return created
 
 
-def send_fcm_for_notification(notification_id) -> dict:
+def send_fcm_for_notification(notification_id, *, bypass_mirror: bool = False) -> dict:
     """Send FCM for one notification. Returns a small status dict for callers/admin."""
     try:
         notif = MemberNotification.objects.select_related("user").get(pk=notification_id)
@@ -1704,7 +1723,7 @@ def send_fcm_for_notification(notification_id) -> dict:
         return {"sent": 0, "failed": 0, "skipped": "missing"}
     from accounts.providers import mirror_push_allowed
 
-    if not mirror_push_allowed(notif.user):
+    if not bypass_mirror and not mirror_push_allowed(notif.user):
         logger.warning(
             "FCM skipped notification %s for user %s: mirror allowlist",
             notification_id,
@@ -1713,9 +1732,7 @@ def send_fcm_for_notification(notification_id) -> dict:
         return {"sent": 0, "failed": 0, "skipped": "mirror_allowlist"}
     if not _user_push_enabled(notif.user):
         return {"sent": 0, "failed": 0, "skipped": "push_disabled"}
-    tokens = list(
-        MemberDeviceToken.objects.filter(user=notif.user).values_list("token", flat=True)
-    )
+    tokens = list(MemberDeviceToken.objects.filter(user=notif.user).values_list("token", flat=True))
     if not tokens:
         logger.warning(
             "FCM skipped notification %s for user %s: no device token",
@@ -1777,6 +1794,8 @@ def send_fcm_for_notification(notification_id) -> dict:
         date = params.get("date")
         if date:
             data["date"] = str(date)
+    elif notif.code == "push_test":
+        data["type"] = "push_test"
     sent = 0
     failed = 0
     errors: list[str] = []

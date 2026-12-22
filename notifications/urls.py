@@ -20,6 +20,7 @@ from notifications.views import (
     AnnouncementResendPush,
     AnnouncementResendSms,
     OpsAlertSettingsView,
+    StaffPushTestView,
 )
 
 _FCM_TOKEN = "fcm-device-token-example-abc123"
@@ -104,7 +105,9 @@ class FcmDeviceView(APIView):
     def delete(self, request):
         serializer = FcmDeviceDeleteInput(data=request.data)
         serializer.is_valid(raise_exception=True)
-        return Response(services.unregister_device(request.user, serializer.validated_data["token"]))
+        return Response(
+            services.unregister_device(request.user, serializer.validated_data["token"])
+        )
 
 
 urlpatterns = [
@@ -141,6 +144,7 @@ urlpatterns = [
     ),
     path("member/devices/fcm/", FcmDeviceView.as_view()),
     path("admin/notifications/", AnnouncementList.as_view()),
+    path("admin/notifications/test-push/", StaffPushTestView.as_view()),
     path("admin/notifications/<uuid:pk>/", AnnouncementDetail.as_view()),
     path(
         "admin/notifications/<uuid:pk>/resend-push/",

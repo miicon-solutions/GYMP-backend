@@ -330,6 +330,7 @@
       "openapi": "/openapi/v1/notifications.yaml",
       "doc": "/docs/features/notifications/",
       "operations": [
+        "admin_notifications_test_push",
         "api_v1_admin_notifications_create",
         "api_v1_admin_notifications_destroy",
         "api_v1_admin_notifications_list",

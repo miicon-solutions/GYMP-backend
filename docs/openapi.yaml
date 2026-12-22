@@ -3,7 +3,7 @@
 openapi: 3.0.3
 info:
   title: GYMP API
-  version: 1.0.20
+  version: 1.0.21
   description: GYMP membership platform API. Use feature packs at `/docs/features/{feature}/`
     or filtered OpenAPI at `/openapi/v1/{feature}.yaml` to wire one feature at a time.
 paths:
@@ -1649,6 +1649,30 @@ paths:
                     sms_skipped_disabled: 0
                     sms_skipped_no_phone: 3
                   summary: SMS resent
+          description: ''
+  /api/v1/admin/notifications/test-push/:
+    post:
+      operationId: admin_notifications_test_push
+      description: Send a test FCM to the signed-in staff user's own registered devices.
+      tags:
+      - notifications
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffPushTestOutput'
+              examples:
+                Self-testDelivered:
+                  value:
+                    notification_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                    push_sent: 1
+                    push_failed: 0
+                    push_skipped: null
+                  summary: Self-test delivered
           description: ''
   /api/v1/admin/ops-alerts/settings/:
     get:
@@ -11381,6 +11405,7 @@ components:
           - music_request_staff_approved
           - music_request_staff_rejected
           - attendance_session_complete
+          - push_test
           type: string
           description: '* `payment_received` - payment_received
 
@@ -11416,8 +11441,10 @@ components:
 
             * `music_request_staff_rejected` - music_request_staff_rejected
 
-            * `attendance_session_complete` - attendance_session_complete'
-          x-spec-enum-id: 132803303c5323e7
+            * `attendance_session_complete` - attendance_session_complete
+
+            * `push_test` - push_test'
+          x-spec-enum-id: 40fb2b3e4b7363ec
           readOnly: true
         title_key:
           type: string
@@ -15036,6 +15063,27 @@ components:
       required:
       - actions
       - feature
+    StaffPushTestOutput:
+      type: object
+      properties:
+        notification_id:
+          type: string
+          format: uuid
+        push_sent:
+          type: integer
+        push_failed:
+          type: integer
+        push_skipped:
+          type: string
+          nullable: true
+        errors:
+          type: array
+          items:
+            type: string
+      required:
+      - notification_id
+      - push_failed
+      - push_sent
     StartSessionInput:
       type: object
       properties:
