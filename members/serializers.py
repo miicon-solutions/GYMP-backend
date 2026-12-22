@@ -132,6 +132,9 @@ class DashboardOutput(GymStatusOutput):
     days_left = serializers.IntegerField(allow_null=True)
     visits_this_month = serializers.IntegerField()
     last_check_in_at = serializers.DateTimeField(allow_null=True)
+    members_inside = serializers.IntegerField(
+        help_text="Members currently in the gym: checked in and not checked out."
+    )
     fingerprint_status = serializers.CharField()
     gym_status = serializers.CharField()
     payment_preview = PaymentSerializer(many=True)

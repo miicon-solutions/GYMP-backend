@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -230,6 +231,28 @@ def resolve_visit_duration(checkin: CheckIn, now=None) -> tuple[int, bool]:
         return int(checkin.duration_minutes), False
 
     return max(1, closed_before + max(1, elapsed) if closed_before else max(1, elapsed)), True
+
+
+def count_members_inside(now=None) -> int:
+    """Members whose visit is still an active session (checked in, not checked out)."""
+    now = now or timezone.now()
+    today_dhaka = now.astimezone(DHAKA).date()
+    visits = CheckIn.objects.filter(
+        Q(checked_out_at__isnull=True) | Q(check_in_date=today_dhaka)
+    ).prefetch_related("punches")
+    inside = 0
+    for checkin in visits:
+        _heal_visit_after_later_checkin(checkin)
+        if checkin.checked_out_at is not None:
+            continue
+        _duration, is_active = resolve_visit_duration(checkin, now=now)
+        if is_active:
+            inside += 1
+    return inside
+
+
+def occupancy():
+    return {"members_inside": count_members_inside()}
 
 
 def _get_protected_day_info(

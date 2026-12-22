@@ -73,6 +73,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedActivityList'
           description: ''
+  /api/v1/admin/attendance/occupancy/:
+    get:
+      operationId: admin_attendance_occupancy
+      tags:
+      - attendance
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OccupancyOutput'
+          description: ''
   /api/v1/admin/cash-requests/:
     get:
       operationId: admin_list_cash_requests
@@ -9616,6 +9631,9 @@ components:
           type: string
           format: date-time
           nullable: true
+        members_inside:
+          type: integer
+          description: 'Members currently in the gym: checked in and not checked out.'
         fingerprint_status:
           type: string
         gym_status:
@@ -9639,6 +9657,7 @@ components:
       - is_open_now
       - last_check_in_at
       - member_id
+      - members_inside
       - payment_preview
       - plan
       - status
@@ -12048,6 +12067,14 @@ components:
       oneOf:
       - $ref: '#/components/schemas/TokenOutput'
       - $ref: '#/components/schemas/ProofOutput'
+    OccupancyOutput:
+      type: object
+      properties:
+        members_inside:
+          type: integer
+          description: 'Members with an active visit: checked in and not checked out.'
+      required:
+      - members_inside
     Offer:
       type: object
       properties:

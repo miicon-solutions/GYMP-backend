@@ -21,12 +21,14 @@ from attendance.serializers import (
     MemberSessionAdjustInput,
     MonthInput,
     MonthOutput,
+    OccupancyOutput,
 )
 from attendance.services import (
     admin_month_attendance,
     clear_device_attendance_logs,
     member_adjust_session,
     month_attendance,
+    occupancy,
     record_checkin,
     record_checkout,
 )
@@ -908,6 +910,17 @@ api = [
     ),
     path("admin/members/", AdminMemberList.as_view()),
     path("admin/members/<uuid:pk>/", AdminMemberDetail.as_view()),
+    path(
+        "admin/attendance/occupancy/",
+        endpoint(
+            "admin_attendance_occupancy",
+            response=OccupancyOutput,
+            handler=lambda r, d: occupancy(),
+            method="get",
+            permission=StaffPermission("dashboard.view"),
+            tags=["attendance"],
+        ),
+    ),
     path(
         "admin/members/<uuid:pk>/attendance/",
         endpoint(

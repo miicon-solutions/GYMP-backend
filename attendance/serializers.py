@@ -35,6 +35,12 @@ class AttendanceClearOutput(serializers.Serializer):
     deleted_staff_punches = serializers.IntegerField()
 
 
+class OccupancyOutput(serializers.Serializer):
+    members_inside = serializers.IntegerField(
+        help_text="Members with an active visit: checked in and not checked out."
+    )
+
+
 class MemberSessionAdjustInput(serializers.Serializer):
     date = serializers.DateField(required=False)
     action = serializers.ChoiceField(

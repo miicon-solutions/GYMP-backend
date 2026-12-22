@@ -409,6 +409,12 @@ def _membership_activated_on(profile):
     return first.paid_at.astimezone(DHAKA).date()
 
 
+def _members_inside(now):
+    from attendance.services import count_members_inside
+
+    return count_members_inside(now=now)
+
+
 def dashboard(user):
     from payments.serializers import PaymentSerializer
 
@@ -439,9 +445,8 @@ def dashboard(user):
         "visits_this_month": p.check_ins.filter(
             check_in_date__year=local.year, check_in_date__month=local.month
         ).count(),
-        "last_check_in_at": (
-            (last.last_punch_at or last.checked_in_at) if last else None
-        ),
+        "last_check_in_at": ((last.last_punch_at or last.checked_in_at) if last else None),
+        "members_inside": _members_inside(now),
         "fingerprint_status": p.fingerprint_status,
         "payment_preview": PaymentSerializer(
             p.payments.order_by("-created_at")[:5], many=True

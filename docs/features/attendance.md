@@ -45,6 +45,23 @@ Member check-in is **403** when `membership_status` is `none`, `pending_payment`
 Member calendar: `GET /api/v1/member/attendance/?year=&month=`.
 Staff view of the same month payload: `GET /api/v1/admin/members/{id}/attendance/?year=&month=`.
 
+Gym occupancy (members currently inside): staff with `dashboard.view` call
+`GET /api/v1/admin/attendance/occupancy/`. Members read the same count as
+`members_inside` on `GET /api/v1/member/dashboard/`. A member counts when
+their visit is still an active session: checked in, not checked out, after
+the 120-minute / previous-Dhaka-day auto-cap. Staff punches are excluded.
+
+### Sample — occupancy
+
+```http
+GET /api/v1/admin/attendance/occupancy/
+Authorization: Bearer <staff_access_token>
+```
+
+```json
+{ "members_inside": 12 }
+```
+
 Each session includes `punches` (timestamps) and `punch_events` (`punched_at`, `role`, `device_name`). Role is the scanner door role snapshotted at punch time.
 
 A recorded member device check-out creates `attendance_session_complete` (push, no SMS) with duration and a short motivational line.

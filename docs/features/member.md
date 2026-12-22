@@ -14,6 +14,8 @@ Authenticated member profile, photo, dashboard, and gym status.
 4. Dashboard: `GET /api/v1/member/dashboard/`
    - Includes `activated_on` (Dhaka date of first paid activation) when status is
      `active` / `expired`, for calendar lower-bound in the member app.
+   - Includes `members_inside`: how many members are currently in the gym
+     (checked in and not checked out). Staff visits are excluded.
 5. Gym status: `GET /api/v1/member/gym-status/`
 
 ### Sample — complete profile

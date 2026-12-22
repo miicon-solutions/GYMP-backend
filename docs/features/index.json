@@ -117,6 +117,7 @@
       "openapi": "/openapi/v1/attendance.yaml",
       "doc": "/docs/features/attendance/",
       "operations": [
+        "admin_attendance_occupancy",
         "attendance_check_in",
         "attendance_check_out",
         "attendance_clear_device_logs",
