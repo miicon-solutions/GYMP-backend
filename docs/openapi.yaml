@@ -3,7 +3,7 @@
 openapi: 3.0.3
 info:
   title: GYMP API
-  version: 1.0.16
+  version: 1.0.20
   description: GYMP membership platform API. Use feature packs at `/docs/features/{feature}/`
     or filtered OpenAPI at `/openapi/v1/{feature}.yaml` to wire one feature at a time.
 paths:
@@ -910,6 +910,36 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/admin/members/{id}/attendance/:
+    get:
+      operationId: admin_member_attendance
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: month
+        schema:
+          type: string
+      - in: query
+        name: year
+        schema:
+          type: string
+      tags:
+      - admin-members
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MonthOutput'
+          description: ''
   /api/v1/admin/members/{id}/cash-payments/:
     post:
       operationId: admin_cash_payment
@@ -3926,6 +3956,38 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CheckInOutput'
+          description: ''
+  /api/v1/internal/attendance/clear/:
+    post:
+      operationId: attendance_clear_device_logs
+      tags:
+      - attendance
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttendanceClearInput'
+            examples:
+              ClearOneScanner'sServerPunches:
+                value:
+                  bridge_device_id: dev-f19
+                summary: Clear one scanner's server punches
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AttendanceClearInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AttendanceClearInput'
+        required: true
+      security:
+      - deviceKey: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttendanceClearOutput'
           description: ''
   /api/v1/internal/biometrics/vault-export/:
     post:
@@ -8635,6 +8697,50 @@ components:
       - id
       - title
       - url
+    AttendanceClearInput:
+      type: object
+      properties:
+        bridge_device_id:
+          type: string
+          maxLength: 64
+      required:
+      - bridge_device_id
+    AttendanceClearOutput:
+      type: object
+      properties:
+        bridge_device_id:
+          type: string
+        deleted_member_punches:
+          type: integer
+        deleted_staff_punches:
+          type: integer
+      required:
+      - bridge_device_id
+      - deleted_member_punches
+      - deleted_staff_punches
+    AttendancePunchEvent:
+      type: object
+      properties:
+        punched_at:
+          type: string
+          format: date-time
+        role:
+          enum:
+          - check_in
+          - check_out
+          - both
+          type: string
+          description: '* `check_in` - check_in
+
+            * `check_out` - check_out
+
+            * `both` - both'
+          x-spec-enum-id: 5f4dcb3955314cad
+        device_name:
+          type: string
+      required:
+      - punched_at
+      - role
     AttendanceSessionItem:
       type: object
       properties:
@@ -8652,11 +8758,17 @@ components:
           items:
             type: string
             format: date-time
+        punch_events:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttendancePunchEvent'
         checked_out_at:
           type: string
           format: date-time
           nullable: true
         duration_minutes:
+          type: integer
+        session_minutes:
           type: integer
         auto_closed:
           type: boolean
@@ -11249,6 +11361,7 @@ components:
           - music_request_rejected
           - music_request_staff_approved
           - music_request_staff_rejected
+          - attendance_session_complete
           type: string
           description: '* `payment_received` - payment_received
 
@@ -11282,8 +11395,10 @@ components:
 
             * `music_request_staff_approved` - music_request_staff_approved
 
-            * `music_request_staff_rejected` - music_request_staff_rejected'
-          x-spec-enum-id: 1c4267a5260c3d29
+            * `music_request_staff_rejected` - music_request_staff_rejected
+
+            * `attendance_session_complete` - attendance_session_complete'
+          x-spec-enum-id: 132803303c5323e7
           readOnly: true
         title_key:
           type: string

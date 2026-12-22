@@ -137,6 +137,13 @@ CATALOG = {
         True,
         False,
     ),
+    "attendance_session_complete": (
+        "attendance",
+        "notifAttendanceSessionTitle",
+        "notifAttendanceSessionBody",
+        True,
+        False,
+    ),
 }
 
 # English plain-text SMS bodies (always EN wording). {amount} is full ৳… string.
@@ -265,6 +272,18 @@ PUSH_TEMPLATES = {
             "FloorCue প্রত্যাখ্যান",
             "{adminName} {title} প্রত্যাখ্যান করেছেন।",
         ),
+        "attendance_session_complete_short": (
+            "সেশন সম্পন্ন",
+            "আজ আপনি {minutes} মিনিট ওয়ার্কআউট করেছেন। প্রতিটি মিনিটই গুরুত্বপূর্ণ — দারুণ শুরু!",
+        ),
+        "attendance_session_complete_solid": (
+            "সেশন সম্পন্ন",
+            "আজ আপনি {minutes} মিনিট ওয়ার্কআউট করেছেন। দারুণ সেশন — এভাবেই চালিয়ে যান!",
+        ),
+        "attendance_session_complete_strong": (
+            "সেশন সম্পন্ন",
+            "আজ আপনি {minutes} মিনিট ওয়ার্কআউট করেছেন। শক্তিশালী কাজ — এখন ভালো করে বিশ্রাম নিন!",
+        ),
     },
     "en": {
         "payment_received": (
@@ -366,6 +385,18 @@ PUSH_TEMPLATES = {
         "music_request_staff_rejected_peer": (
             "FloorCue rejected",
             "{adminName} rejected {title}.",
+        ),
+        "attendance_session_complete_short": (
+            "Session complete",
+            "You trained {minutes} minutes today. Every minute counts — great start!",
+        ),
+        "attendance_session_complete_solid": (
+            "Session complete",
+            "You trained {minutes} minutes today. Solid session — keep showing up!",
+        ),
+        "attendance_session_complete_strong": (
+            "Session complete",
+            "You trained {minutes} minutes today. Strong work — recover well!",
         ),
     },
 }
@@ -642,7 +673,41 @@ def format_push(notif: MemberNotification) -> tuple[str, str]:
             amount=amount,
             title=params.get("title") or "Song",
         )
+    if code == "attendance_session_complete":
+        minutes = _localize_number_param(params.get("minutes"), lang)
+        band = str(params.get("motivation") or "solid")
+        if band not in {"short", "solid", "strong"}:
+            band = "solid"
+        title, body = _push_pair(lang, f"attendance_session_complete_{band}")
+        return title, body.format(minutes=minutes)
     return "Pure Fitness", ""
+
+
+def _session_motivation_band(minutes: int) -> str:
+    if minutes < 30:
+        return "short"
+    if minutes < 60:
+        return "solid"
+    return "strong"
+
+
+def notify_attendance_session_complete(user, checkin, *, minutes: int | None = None) -> None:
+    session_minutes = int(minutes if minutes is not None else (checkin.duration_minutes or 0))
+    stamp = int(checkin.checked_out_at.timestamp()) if checkin.checked_out_at is not None else 0
+    session_key = f"{checkin.pk}:{stamp}"
+    create_notification(
+        user,
+        code="attendance_session_complete",
+        body_params={
+            "minutes": session_minutes,
+            "date": checkin.check_in_date.isoformat(),
+            "motivation": _session_motivation_band(session_minutes),
+        },
+        related_object_id=session_key,
+        dedupe_key=session_key,
+        push=True,
+        sms=False,
+    )
 
 
 def notify_payment_received(user, payment) -> None:
@@ -1640,7 +1705,7 @@ def send_fcm_for_notification(notification_id) -> dict:
     from accounts.providers import mirror_push_allowed
 
     if not mirror_push_allowed(notif.user):
-        logger.info(
+        logger.warning(
             "FCM skipped notification %s for user %s: mirror allowlist",
             notification_id,
             notif.user_id,
@@ -1703,6 +1768,15 @@ def send_fcm_for_notification(notification_id) -> dict:
             data["amount_taka"] = str(amount)
     elif notif.code == "admin_daily_enrollments":
         data["type"] = "admin_daily_enrollments"
+    elif notif.code == "attendance_session_complete":
+        params = dict(notif.body_params or {})
+        data["type"] = "attendance_session_complete"
+        minutes = params.get("minutes")
+        if minutes is not None and minutes != "":
+            data["duration_minutes"] = str(minutes)
+        date = params.get("date")
+        if date:
+            data["date"] = str(date)
     sent = 0
     failed = 0
     errors: list[str] = []

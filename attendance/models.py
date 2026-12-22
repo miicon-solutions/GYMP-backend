@@ -38,12 +38,23 @@ class CheckIn(Entity):
 class CheckInPunch(Entity):
     """Every fingerprint punch for a visit day (timeline log)."""
 
+    ROLE_CHOICES = (
+        ("", ""),
+        ("check_in", "check_in"),
+        ("check_out", "check_out"),
+        ("both", "both"),
+    )
+
     check_in = models.ForeignKey(CheckIn, on_delete=models.CASCADE, related_name="punches")
     punched_at = models.DateTimeField(db_index=True)
     source = models.CharField(
         max_length=10, choices=[(x, x) for x in ("device", "admin", "manual")], default="device"
     )
     bridge_device_id = models.CharField(max_length=64, blank=True, default="")
+    # Door role of the scanner at punch time, so later role edits keep history labels.
+    attendance_role = models.CharField(
+        max_length=16, blank=True, default="", choices=ROLE_CHOICES
+    )
 
     class Meta(Entity.Meta):
         constraints = [

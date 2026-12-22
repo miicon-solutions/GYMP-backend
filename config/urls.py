@@ -14,6 +14,8 @@ from accounts import services as auth
 from accounts.staff_permissions import catalog_payload
 from attendance.authentication import DeviceAuthentication
 from attendance.serializers import (
+    AttendanceClearInput,
+    AttendanceClearOutput,
     CheckInInput,
     CheckInOutput,
     MemberSessionAdjustInput,
@@ -21,6 +23,8 @@ from attendance.serializers import (
     MonthOutput,
 )
 from attendance.services import (
+    admin_month_attendance,
+    clear_device_attendance_logs,
     member_adjust_session,
     month_attendance,
     record_checkin,
@@ -673,6 +677,26 @@ api = [
         ),
     ),
     path(
+        "internal/attendance/clear/",
+        endpoint(
+            "attendance_clear_device_logs",
+            response=AttendanceClearOutput,
+            handler=lambda r, d: clear_device_attendance_logs(d),
+            request=AttendanceClearInput,
+            permission=AllowAny,
+            authentication=[DeviceAuthentication],
+            throttle_public=False,
+            tags=["attendance"],
+            examples=[
+                OpenApiExample(
+                    "Clear one scanner's server punches",
+                    value={"bridge_device_id": "dev-f19"},
+                    request_only=True,
+                ),
+            ],
+        ),
+    ),
+    path(
         "internal/biometrics/vault-members/",
         endpoint(
             "internal_vault_members",
@@ -884,6 +908,18 @@ api = [
     ),
     path("admin/members/", AdminMemberList.as_view()),
     path("admin/members/<uuid:pk>/", AdminMemberDetail.as_view()),
+    path(
+        "admin/members/<uuid:pk>/attendance/",
+        endpoint(
+            "admin_member_attendance",
+            response=MonthOutput,
+            handler=lambda r, d, pk: admin_month_attendance(member.get_member(pk), **d),
+            method="get",
+            request=MonthInput,
+            permission=StaffPermission("members.view"),
+            parameters=query_parameters("year", "month"),
+        ),
+    ),
     path(
         "admin/members/<uuid:pk>/phone/",
         endpoint(

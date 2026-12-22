@@ -10,6 +10,7 @@ Staff APIs for member search/detail, phone link, fingerprint vault actions, and 
 
 - `GET /api/v1/admin/members/?q=&status=unpaid|active|expired` — `q` matches temporary `PFT-####` before payment and `PF-####` after it (`PF-` / legacy `PG-` decoration on digits is ignored)
 - `GET /api/v1/admin/members/{id}/`
+- `GET /api/v1/admin/members/{id}/attendance/?year=&month=` — same month visit payload as the member calendar (`members.view`)
 - `DELETE /api/v1/admin/members/{id}/` — **super only**; hard-deletes **only** the member whose phone is `+8801307482200` (device revoke + related data). Any other member → 403. Django `/admin/` User delete stays unrestricted for any member.
 - `POST …/phone/` — admin link member phone (OTP proof)
 - Fingerprint: templates list/delete, interactive enroll, pull/push

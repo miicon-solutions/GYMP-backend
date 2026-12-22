@@ -1297,6 +1297,31 @@ def test_mirror_notify_allowlist_skips_other_users(settings, member, other_membe
 
 
 @pytest.mark.django_db
+def test_mirror_notify_allowlist_accepts_comma_separated_ids(settings, member, other_member):
+    settings.MIRROR_NOTIFY_MEMBER_ID = "PF-0005,000000001"
+    member.member_profile.member_id = "PF-0005"
+    member.member_profile.save(update_fields=["member_id"])
+    other_member.member_profile.member_id = "000000001"
+    other_member.member_profile.save(update_fields=["member_id"])
+    register_device(member, "token-mirror-ok", "android")
+    register_device(other_member, "token-mirror-second", "android")
+    first = create_notification(
+        member, code="cash_request_rejected", related_object_id="mirror-ok", push=False, sms=False
+    )
+    second = create_notification(
+        other_member,
+        code="cash_request_rejected",
+        related_object_id="mirror-second",
+        push=False,
+        sms=False,
+    )
+    with patch("notifications.services._send_fcm") as send_fcm:
+        assert send_fcm_for_notification(first.pk)["sent"] == 1
+        assert send_fcm_for_notification(second.pk)["sent"] == 1
+        assert send_fcm.call_count == 2
+
+
+@pytest.mark.django_db
 def test_send_sms_for_notification_respects_opt_out(member):
     profile = member.member_profile
     profile.sms_enabled = False

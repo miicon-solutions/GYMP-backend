@@ -65,7 +65,7 @@ core/             # shared API helpers, middleware, permissions
   local DB from `data/dumps/pure_fitness.dump`, then migrate. Skip `seed_dev`
   after a restore. Never point `DATABASE_URL` at production. Mirror restore
   requires the same production `TOTP_ENCRYPTION_KEY` / `BIOMETRIC_ENCRYPTION_KEY`.
-  `MIRROR_NOTIFY_MEMBER_ID` (local only) limits SMS/FCM to that `member_id`.
+  `MIRROR_NOTIFY_MEMBER_ID` (local only) limits SMS/FCM to those comma-separated `member_id` values.
 - Hardware control is **outbound-only**: the LAN `zkteco-bridge` dials this API
   (`API_BASE_URL` + `ATTENDANCE_DEVICE_KEY`) for heartbeat, device jobs, vault
   export, and attendance push. **`ZKTECO_BRIDGE_URL` is not required** (deprecated).
@@ -133,7 +133,7 @@ core/             # shared API helpers, middleware, permissions
   `accounts.providers.send_sms_message` (sms.net.bd; needs
   `SMS_NET_BD_API_KEY`). OTP uses `send_sms` only — `OTP_DEV_BYPASS` skips
   OTP texts, never notification/announcement SMS. Local
-  `MIRROR_NOTIFY_MEMBER_ID` skips SMS/FCM unless the recipient is that member. System SMS bodies are fixed
+  `MIRROR_NOTIFY_MEMBER_ID` skips SMS/FCM unless the recipient is one of those member ids. System SMS bodies are fixed
   English plain text (amounts comma-formatted). FCM tray copy follows
   `User.preferred_language` (`en`|`bn`, default `bn`; set via optional
   `language` on `POST …/devices/fcm/`); amounts use Indian commas + locale

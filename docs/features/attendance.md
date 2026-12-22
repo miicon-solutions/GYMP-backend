@@ -28,7 +28,8 @@ Duplicate same Asia/Dhaka day returns `recorded: false` on a `both` or
 the scanner role:
 
 - `check_in`: first punch of the Dhaka day opens the visit; later punches on
-  that device refresh last seen
+  that device refresh last seen. A check-in after checkout on the same day
+  reopens the visit and appears on the log
 - `check_out`: closes the open visit; a missed arrival is stored as a
   record-only exit. Exit is not blocked by membership status
 - `both`: first punch opens, later punches refresh last seen; visits auto-close
@@ -42,3 +43,10 @@ Member check-in is **403** when `membership_status` is `none`, `pending_payment`
 `expired` (also when still `active` but `expires_on` is before the punch’s Dhaka date).
 
 Member calendar: `GET /api/v1/member/attendance/?year=&month=`.
+Staff view of the same month payload: `GET /api/v1/admin/members/{id}/attendance/?year=&month=`.
+
+Each session includes `punches` (timestamps) and `punch_events` (`punched_at`, `role`, `device_name`). Role is the scanner door role snapshotted at punch time.
+
+A recorded member device check-out creates `attendance_session_complete` (push, no SMS) with duration and a short motivational line.
+
+`POST /api/v1/internal/attendance/clear/` with `{ "bridge_device_id" }` deletes server punches from that scanner after the bridge clears the device log, then rebuilds or removes empty visit rows.

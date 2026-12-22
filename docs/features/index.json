@@ -53,6 +53,7 @@
         "admin_cash_preview",
         "admin_link_member_phone",
         "admin_list_cash_requests",
+        "admin_member_attendance",
         "admin_member_cash_requests",
         "admin_member_device_pin_regenerate",
         "admin_member_fingerprint",
@@ -118,6 +119,7 @@
       "operations": [
         "attendance_check_in",
         "attendance_check_out",
+        "attendance_clear_device_logs",
         "member_attendance",
         "member_attendance_session_adjust"
       ]

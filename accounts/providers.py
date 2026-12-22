@@ -11,27 +11,37 @@ from core.api import BadGateway
 logger = logging.getLogger(__name__)
 
 
-def mirror_notify_member_id() -> str:
+def mirror_notify_member_ids() -> set[str]:
     if settings.PRODUCTION:
-        return ""
-    return (getattr(settings, "MIRROR_NOTIFY_MEMBER_ID", "") or "").strip()
+        return set()
+    raw = (getattr(settings, "MIRROR_NOTIFY_MEMBER_ID", "") or "").strip()
+    if not raw:
+        return set()
+    return {part.strip() for part in raw.split(",") if part.strip()}
+
+
+def mirror_notify_member_id() -> str:
+    ids = mirror_notify_member_ids()
+    return next(iter(ids), "") if len(ids) == 1 else ",".join(sorted(ids))
 
 
 def mirror_sms_allowed(phone: str) -> bool:
-    member_id = mirror_notify_member_id()
-    if not member_id:
+    member_ids = mirror_notify_member_ids()
+    if not member_ids:
         return True
     from members.models import MemberProfile
 
-    return MemberProfile.objects.filter(member_id=member_id, user__phone_e164=phone).exists()
+    return MemberProfile.objects.filter(
+        member_id__in=member_ids, user__phone_e164=phone
+    ).exists()
 
 
 def mirror_push_allowed(user) -> bool:
-    member_id = mirror_notify_member_id()
-    if not member_id:
+    member_ids = mirror_notify_member_ids()
+    if not member_ids:
         return True
     profile = getattr(user, "member_profile", None)
-    return bool(profile and profile.member_id == member_id)
+    return bool(profile and profile.member_id in member_ids)
 
 
 def send_sms_message(phone, msg: str) -> None:
