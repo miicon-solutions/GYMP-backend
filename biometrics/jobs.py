@@ -172,6 +172,15 @@ def _expire_if_needed(job: BridgeDeviceJob) -> BridgeDeviceJob:
     return job
 
 
+def _job_failure(job: BridgeDeviceJob):
+    from biometrics.bridge import BridgeJobFailed, BridgeUnavailable
+
+    error = job.error or "Bridge job failed."
+    if job.kind in (BridgeDeviceJob.KIND_ENROLL, BridgeDeviceJob.KIND_ENROLL_SESSION):
+        return BridgeJobFailed(error)
+    return BridgeUnavailable(error)
+
+
 def enqueue_and_wait(
     kind: str,
     payload: dict[str, Any] | None = None,
@@ -215,7 +224,7 @@ def enqueue_and_wait(
             except Exception:
                 pass
             # #endregion
-            raise BridgeUnavailable(job.error or "Bridge job failed.")
+            raise _job_failure(job)
         if job.status == BridgeDeviceJob.STATUS_EXPIRED:
             raise BridgeUnavailable(
                 job.error or "Fingerprint device bridge did not complete the request in time."
@@ -226,7 +235,7 @@ def enqueue_and_wait(
     if job.status == BridgeDeviceJob.STATUS_SUCCEEDED:
         return job.result if isinstance(job.result, dict) else {"ok": True}
     if job.status == BridgeDeviceJob.STATUS_FAILED:
-        raise BridgeUnavailable(job.error or "Bridge job failed.")
+        raise _job_failure(job)
 
     BridgeDeviceJob.objects.filter(
         pk=job.pk,

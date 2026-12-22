@@ -22,6 +22,12 @@ class BridgeUnavailable(APIException):
     default_code = "bridge_unavailable"
 
 
+class BridgeJobFailed(APIException):
+    status_code = 422
+    default_detail = "Fingerprint enroll did not complete."
+    default_code = "bridge_job_failed"
+
+
 @dataclass
 class DeviceStatus:
     online: bool
@@ -201,7 +207,7 @@ def enroll_fingerprint(
         BridgeDeviceJob.KIND_ENROLL,
         payload,
         bridge_device_id=device_id,
-        timeout=30.0,
+        timeout=120.0,
     )
 
 
@@ -231,7 +237,7 @@ def enroll_session(
         BridgeDeviceJob.KIND_ENROLL_SESSION,
         payload,
         bridge_device_id=device_id,
-        timeout=30.0,
+        timeout=120.0,
     )
 
 

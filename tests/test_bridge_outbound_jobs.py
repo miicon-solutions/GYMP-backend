@@ -147,6 +147,82 @@ def test_enqueue_and_wait_succeeds_when_worker_completes(client, settings):
     assert bridge.configured() is True
 
 
+def test_failed_enroll_job_returns_422(client, staff, member, settings):
+    from biometrics.bridge import BridgeJobFailed
+    from biometrics import jobs as bridge_jobs
+
+    _heartbeat(client, settings)
+    settings.BRIDGE_JOB_POLL_INTERVAL_SEC = 0.05
+
+    def fail_pending(_interval: float) -> None:
+        pending = (
+            BridgeDeviceJob.objects.filter(status=BridgeDeviceJob.STATUS_PENDING)
+            .order_by("created_at")
+            .first()
+        )
+        if pending:
+            pending.status = BridgeDeviceJob.STATUS_FAILED
+            pending.error = "enroll did not complete — press the same finger on the device when prompted"
+            pending.completed_at = timezone.now()
+            pending.save(
+                update_fields=["status", "error", "completed_at", "updated_at"]
+            )
+
+    with patch("biometrics.jobs.time.sleep", side_effect=fail_pending):
+        with pytest.raises(BridgeJobFailed) as exc:
+            bridge_jobs.enqueue_and_wait(
+                BridgeDeviceJob.KIND_ENROLL_SESSION,
+                {"user_id": "4", "finger_id": 1},
+                timeout=5.0,
+            )
+    assert exc.value.status_code == 422
+
+    client.force_authenticate(staff)
+    with patch(
+        "biometrics.bridge.enroll_session",
+        side_effect=BridgeJobFailed(
+            "enroll did not complete — press the same finger on the device when prompted"
+        ),
+    ):
+        resp = client.post(
+            f"/api/v1/admin/members/{member.pk}/fingerprint/enroll/",
+            {"finger_id": 1},
+            format="json",
+        )
+    assert resp.status_code == 422
+
+
+def test_failed_non_enroll_job_stays_503(client, settings):
+    from biometrics.bridge import BridgeUnavailable
+    from biometrics import jobs as bridge_jobs
+
+    _heartbeat(client, settings)
+    settings.BRIDGE_JOB_POLL_INTERVAL_SEC = 0.05
+
+    def fail_pending(_interval: float) -> None:
+        pending = (
+            BridgeDeviceJob.objects.filter(status=BridgeDeviceJob.STATUS_PENDING)
+            .order_by("created_at")
+            .first()
+        )
+        if pending:
+            pending.status = BridgeDeviceJob.STATUS_FAILED
+            pending.error = "scanner timeout"
+            pending.completed_at = timezone.now()
+            pending.save(
+                update_fields=["status", "error", "completed_at", "updated_at"]
+            )
+
+    with patch("biometrics.jobs.time.sleep", side_effect=fail_pending):
+        with pytest.raises(BridgeUnavailable) as exc:
+            bridge_jobs.enqueue_and_wait(
+                BridgeDeviceJob.KIND_GET_TEMPLATES,
+                {"user_id": "PF-1"},
+                timeout=5.0,
+            )
+    assert exc.value.status_code == 503
+
+
 def test_enroll_times_out_without_worker(client, staff, member, settings):
     settings.BRIDGE_JOB_POLL_INTERVAL_SEC = 0.1
     _heartbeat(client, settings, online=True)
