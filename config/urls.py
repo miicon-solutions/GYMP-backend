@@ -35,10 +35,13 @@ from biometrics.serializers import (
     BridgeJobCompleteOutput,
     BridgeJobsClaimOutput,
     BridgeJobsClaimQuery,
+    BridgeJobStatusOutput,
     BridgePingOutput,
     DevicePinOutput,
     DeviceRegistryListOutput,
     DeviceStatusOutput,
+    EnrollCancelInput,
+    EnrollCancelOutput,
     EnrollInteractiveInput,
     EnrollInteractiveOutput,
     FingerprintDeleteInput,
@@ -91,6 +94,9 @@ from operations.serializers import (
 from operations.views import (
     ActivityList,
     AdminDeviceDetail,
+    AdminDeviceUsers,
+    AdminDeviceUsersDeleteAll,
+    AdminDeviceUserDelete,
     CostDetail,
     CostList,
     DeviceControllersList,
@@ -844,6 +850,19 @@ api = [
         ),
     ),
     path(
+        "internal/bridge/jobs/<uuid:pk>/",
+        endpoint(
+            "internal_bridge_job_status",
+            response=BridgeJobStatusOutput,
+            handler=lambda _r, _d, pk: bridge_jobs.job_status(pk),
+            method="get",
+            permission=AllowAny,
+            authentication=[DeviceAuthentication],
+            throttle_public=False,
+            tags=["device"],
+        ),
+    ),
+    path(
         "internal/bridge/jobs/<uuid:pk>/complete/",
         endpoint(
             "internal_bridge_job_complete",
@@ -950,7 +969,10 @@ api = [
             tags=["device"],
         ),
     ),
+    path("admin/devices/users/delete-all/", AdminDeviceUsersDeleteAll.as_view()),
     path("admin/devices/<uuid:pk>/", AdminDeviceDetail.as_view()),
+    path("admin/devices/<uuid:pk>/users/", AdminDeviceUsers.as_view()),
+    path("admin/devices/<uuid:pk>/users/delete/", AdminDeviceUserDelete.as_view()),
     path("admin/staff/<uuid:pk>/device-grants/", StaffDeviceGrantsView.as_view()),
     path(
         "admin/members/<uuid:pk>/fingerprint/templates/",
@@ -1007,6 +1029,19 @@ api = [
             ),
             request=FingerprintDeleteSyncInput,
             permission=StaffPermission("members.delete"),
+        ),
+    ),
+    path(
+        "admin/members/<uuid:pk>/fingerprint/enroll/cancel/",
+        endpoint(
+            "admin_member_fingerprint_enroll_cancel",
+            response=EnrollCancelOutput,
+            handler=lambda r, d, pk: bio.cancel_enroll_interactive(
+                member.get_member(pk),
+                device_id=(d.get("device_id") or None) or None,
+            ),
+            request=EnrollCancelInput,
+            permission=StaffPermission("members.update"),
         ),
     ),
     path(
@@ -1275,6 +1310,19 @@ api = [
                 source_device_id=(d.get("source_device_id") or None) or None,
             ),
             request=FingerprintDeleteSyncInput,
+            permission=SuperOnly,
+        ),
+    ),
+    path(
+        "admin/staff/<uuid:pk>/fingerprint/enroll/cancel/",
+        endpoint(
+            "admin_staff_fingerprint_enroll_cancel",
+            response=EnrollCancelOutput,
+            handler=lambda r, d, pk: bio.cancel_staff_enroll_interactive(
+                bio.staff_profile_for_user(staff_by_id(pk)),
+                device_id=(d.get("device_id") or None) or None,
+            ),
+            request=EnrollCancelInput,
             permission=SuperOnly,
         ),
     ),

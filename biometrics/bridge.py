@@ -89,9 +89,7 @@ def device_status(*, device_id: str | None = None) -> DeviceStatus:
             port=int(any_device.port if any_device else 0),
             message="Fingerprint device bridge is offline. Try again when the bridge is connected.",
             last_seen_at=(any_device.last_seen_at if any_device else None),
-            heartbeat_age_sec=_heartbeat_age_sec(
-                any_device.last_seen_at if any_device else None
-            ),
+            heartbeat_age_sec=_heartbeat_age_sec(any_device.last_seen_at if any_device else None),
             bridge_device_id=(any_device.bridge_device_id if any_device else "") or "",
         )
 
@@ -122,8 +120,7 @@ def require_device_online(*, device_id: str | None = None) -> DeviceStatus:
     if st.online:
         return st
     raise BridgeUnavailable(
-        st.message
-        or "Fingerprint device is offline. Try again when the scanner is connected."
+        st.message or "Fingerprint device is offline. Try again when the scanner is connected."
     )
 
 
@@ -149,7 +146,7 @@ def ensure_user(
     )
 
 
-def get_templates(user_id: str, *, device_id: str | None = None) -> dict:
+def get_templates(user_id: str, *, device_id: str | None = None, timeout: float = 70.0) -> dict:
     payload: dict = {"user_id": user_id}
     if device_id:
         payload["device_id"] = str(device_id)
@@ -157,7 +154,7 @@ def get_templates(user_id: str, *, device_id: str | None = None) -> dict:
         BridgeDeviceJob.KIND_GET_TEMPLATES,
         payload,
         bridge_device_id=device_id,
-        timeout=70.0,
+        timeout=timeout,
     )
 
 
@@ -204,7 +201,7 @@ def enroll_fingerprint(
         BridgeDeviceJob.KIND_ENROLL,
         payload,
         bridge_device_id=device_id,
-        timeout=120.0,
+        timeout=30.0,
     )
 
 
@@ -234,7 +231,7 @@ def enroll_session(
         BridgeDeviceJob.KIND_ENROLL_SESSION,
         payload,
         bridge_device_id=device_id,
-        timeout=120.0,
+        timeout=30.0,
     )
 
 
@@ -252,6 +249,34 @@ def delete_fingerprint(
         payload,
         bridge_device_id=device_id,
         timeout=70.0,
+    )
+
+
+def delete_all_users(*, device_id: str | None = None, timeout: float = 120.0) -> dict:
+    """Wipe every user on one scanner. Attendance logs stay on the device."""
+    require_device_online(device_id=device_id)
+    payload: dict = {}
+    if device_id:
+        payload["device_id"] = str(device_id)
+    return jobs.enqueue_and_wait(
+        BridgeDeviceJob.KIND_DELETE_ALL_USERS,
+        payload,
+        bridge_device_id=device_id,
+        timeout=timeout,
+    )
+
+
+def list_users(*, device_id: str | None = None, timeout: float = 70.0) -> dict:
+    """Live scanner user list via outbound job. Returns uid, user_id, name only."""
+    require_device_online(device_id=device_id)
+    payload: dict = {}
+    if device_id:
+        payload["device_id"] = str(device_id)
+    return jobs.enqueue_and_wait(
+        BridgeDeviceJob.KIND_LIST_USERS,
+        payload,
+        bridge_device_id=device_id,
+        timeout=timeout,
     )
 
 

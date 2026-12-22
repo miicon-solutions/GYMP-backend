@@ -95,15 +95,10 @@ def staff_data(user):
     p = StaffProfile.objects.get(user=user)
     keypad = (p.device_keypad_id or "").strip()
     pin = ""
-    # Owner credentials: after enroll (or if keypad/pin already stored), always
-    # return both keypad id and PIN — create the PIN if it was never written.
-    if (
-        p.fingerprint_status == "ready"
-        or keypad
-        or (p.device_pin_enc or "").strip()
-    ):
+    existing_pin = decrypt_device_pin(p) or ""
+    enrolled = p.fingerprint_status == "ready" or p.biometric_templates.exists()
+    if enrolled:
         previous_keypad = keypad
-        existing_pin = decrypt_device_pin(p)
         had_usable_pin = (
             bool(existing_pin)
             and existing_pin.isdigit()
@@ -120,11 +115,13 @@ def staff_data(user):
             )
 
             if migrated:
-                migrate_owner_keypad_on_device(
-                    p, previous=previous_keypad, keypad=keypad
-                )
+                migrate_owner_keypad_on_device(p, previous=previous_keypad, keypad=keypad)
             else:
                 enqueue_owner_pin_sync(p)
+    elif keypad or existing_pin:
+        # Keep already-issued credentials visible if a later delete/reset
+        # leaves fingerprint_status pending.
+        pin = existing_pin
     return {
         "id": str(user.pk),
         "short_id": p.short_id,

@@ -714,6 +714,8 @@ def apply_completed_job(job: BridgeDeviceJob) -> None:
 
 
 def member_sync_results(member: MemberProfile) -> list[dict]:
+    if not member.biometric_templates.exists():
+        return []
     rows = []
     for state in FingerprintDeviceSyncState.objects.filter(member=member).select_related("device"):
         device = state.device
@@ -732,6 +734,8 @@ def member_sync_results(member: MemberProfile) -> list[dict]:
 
 
 def staff_sync_results(staff: StaffProfile) -> list[dict]:
+    if not staff.biometric_templates.exists():
+        return []
     rows = []
     for state in FingerprintDeviceStaffSyncState.objects.filter(staff=staff).select_related(
         "device"

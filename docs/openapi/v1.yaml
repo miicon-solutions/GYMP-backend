@@ -508,6 +508,97 @@ paths:
               schema:
                 $ref: '#/components/schemas/DeviceRegistryOutput'
           description: ''
+  /api/v1/admin/devices/{id}/users/:
+    get:
+      operationId: api_v1_admin_devices_users_retrieve
+      description: Compare server roster with the live user list on one scanner.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - device
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceUsersCompareOutput'
+          description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceUsersCompareOutput'
+          description: ''
+  /api/v1/admin/devices/{id}/users/delete/:
+    post:
+      operationId: api_v1_admin_devices_users_delete_create
+      description: Delete one keypad user from server, the selected scanner, or both.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - device
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceUserDeleteInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DeviceUserDeleteInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DeviceUserDeleteInput'
+        required: true
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceUsersDeleteAllOutput'
+          description: ''
+  /api/v1/admin/devices/users/delete-all/:
+    post:
+      operationId: api_v1_admin_devices_users_delete_all_create
+      description: Delete scanner users from the server, every scanner, or both.
+      tags:
+      - device
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceUsersDeleteInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DeviceUsersDeleteInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DeviceUsersDeleteInput'
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceUsersDeleteAllOutput'
+          description: ''
   /api/v1/admin/gym-hours/:
     get:
       operationId: admin_gym_hours
@@ -1039,6 +1130,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EnrollInteractiveOutput'
+          description: ''
+  /api/v1/admin/members/{id}/fingerprint/enroll/cancel/:
+    post:
+      operationId: admin_member_fingerprint_enroll_cancel
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - admin-members
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnrollCancelInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EnrollCancelInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EnrollCancelInput'
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrollCancelOutput'
           description: ''
   /api/v1/admin/members/{id}/fingerprint/pull/:
     post:
@@ -2716,6 +2840,39 @@ paths:
               schema:
                 $ref: '#/components/schemas/EnrollInteractiveOutput'
           description: ''
+  /api/v1/admin/staff/{id}/fingerprint/enroll/cancel/:
+    post:
+      operationId: admin_staff_fingerprint_enroll_cancel
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - staff
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnrollCancelInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EnrollCancelInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EnrollCancelInput'
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrollCancelOutput'
+          description: ''
   /api/v1/admin/staff/{id}/fingerprint/pull/:
     post:
       operationId: admin_staff_fingerprint_pull
@@ -3947,6 +4104,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BridgeJobsClaimOutput'
+          description: ''
+  /api/v1/internal/bridge/jobs/{id}/:
+    get:
+      operationId: internal_bridge_job_status
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - device
+      security:
+      - deviceKey: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BridgeJobStatusOutput'
           description: ''
   /api/v1/internal/bridge/jobs/{id}/claim/:
     post:
@@ -8647,6 +8826,22 @@ components:
       - kind
       - payload
       - status
+    BridgeJobStatusOutput:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        status:
+          type: string
+        error:
+          type: string
+      required:
+      - id
+      - kind
+      - status
     BridgeJobsClaimOutput:
       type: object
       properties:
@@ -9548,6 +9743,168 @@ components:
       - port
       - serial
       - user_count
+    DeviceUserCompareRow:
+      type: object
+      properties:
+        user_id:
+          type: string
+        name:
+          type: string
+        kind:
+          enum:
+          - member
+          - staff
+          - unknown
+          type: string
+          description: '* `member` - member
+
+            * `staff` - staff
+
+            * `unknown` - unknown'
+          x-spec-enum-id: 073c08c4dbac4b73
+        presence:
+          enum:
+          - both
+          - server_only
+          - device_only
+          type: string
+          description: '* `both` - both
+
+            * `server_only` - server_only
+
+            * `device_only` - device_only'
+          x-spec-enum-id: 389b2c3fc79a1245
+        subject_id:
+          type: string
+        fingerprint_status:
+          type: string
+        sync_status:
+          type: string
+        on_device:
+          type: boolean
+      required:
+      - kind
+      - name
+      - on_device
+      - presence
+      - user_id
+    DeviceUserDeleteInput:
+      type: object
+      properties:
+        user_id:
+          type: string
+        scope:
+          enum:
+          - both
+          - server
+          - device
+          type: string
+          description: '* `both` - both
+
+            * `server` - server
+
+            * `device` - device'
+          x-spec-enum-id: 1d32aaf6e913e8ca
+          default: both
+      required:
+      - user_id
+    DeviceUsersCompareOutput:
+      type: object
+      properties:
+        device_id:
+          type: string
+        bridge_device_id:
+          type: string
+        device_name:
+          type: string
+        online:
+          type: boolean
+        device_unavailable:
+          type: boolean
+        detail:
+          type: string
+        count:
+          type: integer
+        users:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceUserCompareRow'
+      required:
+      - bridge_device_id
+      - count
+      - device_id
+      - device_name
+      - device_unavailable
+      - online
+      - users
+    DeviceUsersDeleteAllDeviceResult:
+      type: object
+      properties:
+        device_id:
+          type: string
+        name:
+          type: string
+        ok:
+          type: boolean
+        deleted:
+          type: integer
+        error:
+          type: string
+      required:
+      - device_id
+      - name
+      - ok
+    DeviceUsersDeleteAllOutput:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        scope:
+          type: string
+        members_cleared:
+          type: integer
+        staff_cleared:
+          type: integer
+        devices:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceUsersDeleteAllDeviceResult'
+        user_id:
+          type: string
+      required:
+      - devices
+      - members_cleared
+      - ok
+      - scope
+      - staff_cleared
+    DeviceUsersDeleteInput:
+      type: object
+      properties:
+        scope:
+          enum:
+          - both
+          - server
+          - device
+          type: string
+          description: '* `both` - both
+
+            * `server` - server
+
+            * `device` - device'
+          x-spec-enum-id: 1d32aaf6e913e8ca
+          default: both
+    EnrollCancelInput:
+      type: object
+      properties:
+        device_id:
+          type: string
+    EnrollCancelOutput:
+      type: object
+      properties:
+        cancelled:
+          type: integer
+      required:
+      - cancelled
     EnrollInteractiveInput:
       type: object
       properties:

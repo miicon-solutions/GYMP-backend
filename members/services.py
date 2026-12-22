@@ -81,34 +81,31 @@ def _admin_member_device_credentials(profile):
 
     keypad = (profile.device_keypad_id or "").strip()
     pin = ""
-    if (
-        profile.fingerprint_status == "ready"
-        or keypad
-        or (profile.device_pin_enc or "").strip()
-    ):
-        previous_keypad = keypad
-        existing_pin = decrypt_device_pin(profile)
-        had_usable_pin = (
-            bool(existing_pin)
-            and existing_pin.isdigit()
-            and len(existing_pin) == DEVICE_PIN_LENGTH
-            and not existing_pin.startswith("0")
+    # Enroll assigns keypad/PIN before capture. Hide them until a finger is stored.
+    enrolled = profile.fingerprint_status == "ready" or profile.biometric_templates.exists()
+    if not enrolled:
+        return None, None
+    previous_keypad = keypad
+    existing_pin = decrypt_device_pin(profile)
+    had_usable_pin = (
+        bool(existing_pin)
+        and existing_pin.isdigit()
+        and len(existing_pin) == DEVICE_PIN_LENGTH
+        and not existing_pin.startswith("0")
+    )
+    keypad = ensure_device_keypad_id(profile)
+    pin = ensure_device_pin(profile)
+    migrated = bool(previous_keypad and previous_keypad != keypad)
+    if migrated or (pin and not had_usable_pin):
+        from biometrics.services import (
+            enqueue_owner_pin_sync,
+            migrate_owner_keypad_on_device,
         )
-        keypad = ensure_device_keypad_id(profile)
-        pin = ensure_device_pin(profile)
-        migrated = bool(previous_keypad and previous_keypad != keypad)
-        if migrated or (pin and not had_usable_pin):
-            from biometrics.services import (
-                enqueue_owner_pin_sync,
-                migrate_owner_keypad_on_device,
-            )
 
-            if migrated:
-                migrate_owner_keypad_on_device(
-                    profile, previous=previous_keypad, keypad=keypad
-                )
-            else:
-                enqueue_owner_pin_sync(profile)
+        if migrated:
+            migrate_owner_keypad_on_device(profile, previous=previous_keypad, keypad=keypad)
+        else:
+            enqueue_owner_pin_sync(profile)
     return keypad or None, pin or None
 
 

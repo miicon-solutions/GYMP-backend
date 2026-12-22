@@ -152,7 +152,6 @@ def test_enroll_times_out_without_worker(client, staff, member, settings):
     _heartbeat(client, settings, online=True)
     # Shrink job wait by patching enqueue_and_wait timeout path via short timeout
     # on enroll_fingerprint — use ensure path that fails when no completer.
-    from biometrics import bridge
     from biometrics.bridge import BridgeUnavailable
 
     with patch("biometrics.jobs.enqueue_and_wait", side_effect=BridgeUnavailable("timeout")):
@@ -204,3 +203,37 @@ def test_vault_export_and_ack(client, member, settings):
     )
     assert ack.status_code == 200
     assert ack.data["synced_members"] == 1
+
+
+def test_cancel_enroll_stops_claimed_job(client, settings, staff, member):
+    profile = member.member_profile
+    keypad = (profile.device_keypad_id or "4").strip() or "4"
+    profile.device_keypad_id = keypad
+    profile.save(update_fields=["device_keypad_id", "updated_at"])
+    job = BridgeDeviceJob.objects.create(
+        kind=BridgeDeviceJob.KIND_ENROLL_SESSION,
+        status=BridgeDeviceJob.STATUS_CLAIMED,
+        payload={"user_id": keypad, "finger_id": 6, "device_id": "dev-1"},
+        bridge_device_id="dev-1",
+        expires_at=timezone.now() + timedelta(seconds=120),
+    )
+    client.force_authenticate(staff)
+    resp = client.post(
+        f"/api/v1/admin/members/{member.pk}/fingerprint/enroll/cancel/",
+        {"device_id": "dev-1"},
+        format="json",
+    )
+    assert resp.status_code == 200
+    assert resp.data["cancelled"] == 1
+    job.refresh_from_db()
+    assert job.status == BridgeDeviceJob.STATUS_FAILED
+    assert job.error == "Enrollment cancelled."
+
+    settings.ATTENDANCE_DEVICE_KEY = "test-device-key"
+    status = client.get(
+        f"/api/v1/internal/bridge/jobs/{job.id}/",
+        HTTP_X_DEVICE_KEY="test-device-key",
+    )
+    assert status.status_code == 200
+    assert status.data["status"] == BridgeDeviceJob.STATUS_FAILED
+    assert status.data["error"] == "Enrollment cancelled."

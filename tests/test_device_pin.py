@@ -227,6 +227,33 @@ def test_admin_member_view_includes_device_credentials(member):
     assert data["device_pin"] == pin
 
 
+def test_staff_data_shows_stored_credentials_when_fingerprint_pending(staff):
+    from accounts.services import staff_data
+
+    profile = staff.staff_profile
+    profile.fingerprint_status = "pending"
+    profile.save(update_fields=["fingerprint_status", "updated_at"])
+    keypad = ensure_device_keypad_id(profile)
+    pin = ensure_device_pin(profile)
+    data = staff_data(staff)
+    assert data["device_keypad_id"] == keypad
+    assert data["device_pin"] == pin
+
+
+def test_admin_member_view_hides_credentials_until_enrolled(member):
+    profile = member.member_profile
+    profile.fingerprint_status = "pending"
+    profile.save(update_fields=["fingerprint_status", "updated_at"])
+    ensure_device_keypad_id(profile)
+    ensure_device_pin(profile)
+    data = admin_member_data(profile)
+    assert data["device_keypad_id"] is None
+    assert data["device_pin"] is None
+    profile.refresh_from_db()
+    assert profile.device_keypad_id
+    assert profile.device_pin_enc
+
+
 def test_staff_password_checkin_rotates_pin_once(
     staff, settings, django_capture_on_commit_callbacks
 ):

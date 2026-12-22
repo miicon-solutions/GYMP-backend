@@ -207,6 +207,14 @@ def enqueue_and_wait(
         if job.status == BridgeDeviceJob.STATUS_SUCCEEDED:
             return job.result if isinstance(job.result, dict) else {"ok": True}
         if job.status == BridgeDeviceJob.STATUS_FAILED:
+            # #region agent log
+            try:
+                import json as _json, time as _time
+                with open("/Users/alif/Development/GitHub/project_gym/.cursor/debug-533a2f.log", "a", encoding="utf-8") as _fh:
+                    _fh.write(_json.dumps({"sessionId": "533a2f", "runId": "pre", "hypothesisId": "C", "location": "jobs.py:enqueue_and_wait", "message": "bridge job failed", "data": {"job_id": str(job.id), "kind": job.kind, "error": job.error, "device_id": job.bridge_device_id, "status": job.status}, "timestamp": int(_time.time() * 1000)}) + "\n")
+            except Exception:
+                pass
+            # #endregion
             raise BridgeUnavailable(job.error or "Bridge job failed.")
         if job.status == BridgeDeviceJob.STATUS_EXPIRED:
             raise BridgeUnavailable(
@@ -280,6 +288,44 @@ def claim_next(
         if claimed or wait_sec <= 0 or time.monotonic() >= deadline:
             return claimed
         time.sleep(0.05)
+
+
+def job_status(job_id) -> dict[str, Any]:
+    try:
+        job = BridgeDeviceJob.objects.get(pk=job_id)
+    except BridgeDeviceJob.DoesNotExist as exc:
+        from rest_framework.exceptions import NotFound
+
+        raise NotFound("Bridge job not found.") from exc
+    job = _expire_if_needed(job)
+    return {
+        "id": str(job.id),
+        "kind": job.kind,
+        "status": job.status,
+        "error": job.error or "",
+    }
+
+
+def cancel_enroll_jobs(*, user_id: str, device_id: str | None = None) -> int:
+    """Stop pending/claimed interactive enroll jobs for this keypad user."""
+    user_id = (user_id or "").strip()
+    if not user_id:
+        return 0
+    now = timezone.now()
+    qs = BridgeDeviceJob.objects.filter(
+        kind__in=(BridgeDeviceJob.KIND_ENROLL, BridgeDeviceJob.KIND_ENROLL_SESSION),
+        status__in=(BridgeDeviceJob.STATUS_PENDING, BridgeDeviceJob.STATUS_CLAIMED),
+        payload__user_id=user_id,
+    )
+    device_id = str(device_id or "").strip()
+    if device_id:
+        qs = qs.filter(bridge_device_id=device_id)
+    return qs.update(
+        status=BridgeDeviceJob.STATUS_FAILED,
+        error="Enrollment cancelled.",
+        completed_at=now,
+        updated_at=now,
+    )
 
 
 def complete_job(

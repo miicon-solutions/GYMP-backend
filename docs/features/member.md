@@ -38,7 +38,9 @@ Member self-profile **never** returns `device_keypad_id` / `device_pin`, and
 `POST /api/v1/member/device-pin/regenerate/` is rejected.
 
 Admin member detail (`GET /api/v1/admin/members/{id}/`) includes keypad id + PIN
-when provisioned (after fingerprint enroll). Rotate via
+only while a fingerprint is enrolled. Failed or unfinished capture can assign
+them internally, and they stay hidden until a template is stored. After the last
+finger is removed they hide again. Rotate via
 `POST /api/v1/admin/members/{id}/device-pin/regenerate/`. Each PIN is
 **single-use** — password unlock auto-rotates it (see `device` pack).
 

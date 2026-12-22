@@ -174,7 +174,7 @@ core/             # shared API helpers, middleware, permissions
 - Display `member_id`: signup stores temporary `PFT-0001` until the first successful online or cash payment assigns `PF-0001`. Scanner keypad id is separate digits-only `device_keypad_id` (e.g. `PF-0003` → `3`).
 - Control-center HTML UI lives only on `zkteco-bridge`, not here.
 - Interactive enroll (`POST …/members|staff/{id}/fingerprint/enroll/` with
-  `finger_id`) blocks on the bridge (~120s client timeout) while the person
+  `finger_id`) blocks on the bridge (~30s client timeout) while the person
   presses the scanner, then pulls templates into the vault and sets
   `fingerprint_status=ready`.
 - List/delete vault fingers:
@@ -197,6 +197,18 @@ core/             # shared API helpers, middleware, permissions
   `GET /admin/devices/` + `PATCH /admin/devices/{id}/`. Status
   `GET …/admin/device/status/` returns `devices[]` plus the legacy top-level
   latest-device fields.
+- Device user compare: `GET …/admin/devices/{id}/users/`
+  (`device_controllers.view`) enqueues `list_users`, then matches active
+  staff/members with a keypad id to the live scanner list. Offline scanners
+  return **503** with `device_unavailable` and the server roster. Never return
+  PINs or templates.
+- Delete scanner users: super `POST …/admin/devices/users/delete-all/` and
+  `POST …/admin/devices/{id}/users/delete/` take `scope` `both` | `server` |
+  `device`. Server deletes clear keypad ids, PINs, vault templates, and sync
+  state so those users leave the compare roster. Device deletes wipe scanners
+  (`delete_all_users` or `revoke_access`). Gym accounts stay. Staff unlock
+  still returns an already-issued keypad id and PIN when fingerprint status
+  is pending.
 - Device reachability: `GET …/admin/device/status/` (any authenticated staff)
   reads the latest bridge **heartbeat** (`bridge_ok` = recent heartbeat;
   `online` = scanner reachable on last probe). Fingerprint enroll/delete

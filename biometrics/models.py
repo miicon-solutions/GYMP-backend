@@ -25,9 +25,7 @@ class FingerprintDevice(Entity):
     is_active = models.BooleanField(default=True)
     scanner_online = models.BooleanField(default=False)
     last_seen_at = models.DateTimeField(null=True, blank=True)
-    attendance_role = models.CharField(
-        max_length=16, choices=ROLE_CHOICES, default=ROLE_BOTH
-    )
+    attendance_role = models.CharField(max_length=16, choices=ROLE_CHOICES, default=ROLE_BOTH)
     sync_templates = models.BooleanField(default=True)
     fp_version = models.PositiveIntegerField(null=True, blank=True)
     pin_width = models.PositiveSmallIntegerField(null=True, blank=True)
@@ -151,9 +149,7 @@ class StaffDeviceGrant(Entity):
 
     class Meta(Entity.Meta):
         constraints = [
-            models.UniqueConstraint(
-                fields=["staff", "device"], name="staff_device_grant_unique"
-            ),
+            models.UniqueConstraint(fields=["staff", "device"], name="staff_device_grant_unique"),
         ]
 
 
@@ -168,6 +164,8 @@ class BridgeDeviceJob(Entity):
     KIND_PUSH_USER = "push_user"
     KIND_DELETE_FINGERPRINT = "delete_fingerprint"
     KIND_REVOKE_ACCESS = "revoke_access"
+    KIND_LIST_USERS = "list_users"
+    KIND_DELETE_ALL_USERS = "delete_all_users"
     KIND_CHOICES = (
         (KIND_DEVICE_STATUS, KIND_DEVICE_STATUS),
         (KIND_ENSURE_USER, KIND_ENSURE_USER),
@@ -177,6 +175,8 @@ class BridgeDeviceJob(Entity):
         (KIND_PUSH_USER, KIND_PUSH_USER),
         (KIND_DELETE_FINGERPRINT, KIND_DELETE_FINGERPRINT),
         (KIND_REVOKE_ACCESS, KIND_REVOKE_ACCESS),
+        (KIND_LIST_USERS, KIND_LIST_USERS),
+        (KIND_DELETE_ALL_USERS, KIND_DELETE_ALL_USERS),
     )
 
     STATUS_PENDING = "pending"

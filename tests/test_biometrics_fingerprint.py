@@ -4,10 +4,15 @@ import base64
 from unittest.mock import patch
 
 import pytest
+from django.utils import timezone
 
 from biometrics.bridge import BridgeUnavailable, DeviceStatus
 from biometrics.crypto import encrypt_bytes, sha256_hex
-from biometrics.models import MemberBiometricTemplate
+from biometrics.models import (
+    FingerprintDevice,
+    FingerprintDeviceSyncState,
+    MemberBiometricTemplate,
+)
 from members.models import MemberProfile
 
 pytestmark = pytest.mark.django_db
@@ -30,6 +35,30 @@ def test_list_member_templates_empty(client, staff, member):
     assert resp.status_code == 200
     assert resp.data["finger_indexes"] == []
     assert resp.data["fingerprint_status"] == profile.fingerprint_status
+    assert resp.data["sync_results"] == []
+
+
+def test_list_member_templates_hides_stale_sync_when_unenrolled(client, staff, member):
+    profile = member.member_profile
+    device = FingerprintDevice.objects.create(
+        name="F19/ID",
+        lan_ip="192.168.0.201",
+        port=4370,
+        serial="SN-F19",
+        bridge_device_id="dev-f19",
+        is_active=True,
+        scanner_online=True,
+    )
+    FingerprintDeviceSyncState.objects.create(
+        device=device,
+        member=profile,
+        sync_status="accepted",
+    )
+    client.force_authenticate(staff)
+    resp = client.get(f"/api/v1/admin/members/{member.pk}/fingerprint/templates/")
+    assert resp.status_code == 200
+    assert resp.data["finger_indexes"] == []
+    assert resp.data["sync_results"] == []
 
 
 def test_list_member_templates_populated(client, staff, member):
@@ -40,6 +69,43 @@ def test_list_member_templates_populated(client, staff, member):
     resp = client.get(f"/api/v1/admin/members/{member.pk}/fingerprint/templates/")
     assert resp.status_code == 200
     assert resp.data["finger_indexes"] == [0, 3]
+
+
+def test_list_member_templates_clears_fingers_missing_on_devices(client, staff, member):
+    profile = member.member_profile
+    profile.fingerprint_status = "ready"
+    profile.device_keypad_id = "4"
+    profile.save(update_fields=["fingerprint_status", "device_keypad_id", "updated_at"])
+    _seed_template(profile, 6)
+    device = FingerprintDevice.objects.create(
+        name="F19/ID",
+        lan_ip="192.168.0.201",
+        port=4370,
+        serial="SN-F19",
+        bridge_device_id="dev-f19",
+        is_active=True,
+        scanner_online=True,
+        last_seen_at=timezone.now(),
+        user_count=0,
+    )
+    FingerprintDeviceSyncState.objects.create(
+        device=device,
+        member=profile,
+        sync_status="accepted",
+    )
+    client.force_authenticate(staff)
+    with patch(
+        "biometrics.bridge.get_templates",
+        return_value={"ok": True, "templates": {}},
+    ):
+        resp = client.get(f"/api/v1/admin/members/{member.pk}/fingerprint/templates/")
+    assert resp.status_code == 200
+    assert resp.data["finger_indexes"] == []
+    assert resp.data["fingerprint_status"] == "pending"
+    assert resp.data["sync_results"] == []
+    profile.refresh_from_db()
+    assert profile.fingerprint_status == "pending"
+    assert not MemberBiometricTemplate.objects.filter(member=profile).exists()
 
 
 def test_enroll_interactive_sets_ready(client, staff, member, settings):
@@ -159,6 +225,7 @@ def test_delete_last_template_sets_pending(client, staff, member, settings):
     profile.refresh_from_db()
     assert profile.fingerprint_status == "pending"
     assert not MemberBiometricTemplate.objects.filter(member=profile).exists()
+    assert not FingerprintDeviceSyncState.objects.filter(member=profile).exists()
 
 
 def test_delete_keeps_ready_when_other_fingers_remain(client, staff, member, settings):
@@ -181,3 +248,30 @@ def test_delete_keeps_ready_when_other_fingers_remain(client, staff, member, set
     assert resp.status_code == 200
     assert resp.data["finger_indexes"] == [2]
     assert resp.data["fingerprint_status"] == "ready"
+
+
+def test_delete_member_template_succeeds_when_device_user_already_gone(
+    client, staff, member, settings
+):
+    settings.ZKTECO_BRIDGE_URL = "http://bridge.test"
+    settings.ZKTECO_BRIDGE_KEY = "test-key"
+    profile = member.member_profile
+    profile.fingerprint_status = "ready"
+    profile.save(update_fields=["fingerprint_status", "updated_at"])
+    _seed_template(profile, 0)
+
+    client.force_authenticate(staff)
+    with (
+        patch("biometrics.bridge.require_device_online", return_value=None),
+        patch(
+            "biometrics.bridge.delete_fingerprint",
+            side_effect=BridgeUnavailable("user 4 not found on device"),
+        ),
+    ):
+        resp = client.delete(
+            f"/api/v1/admin/members/{member.pk}/fingerprint/templates/0/"
+        )
+    assert resp.status_code == 200
+    assert resp.data["finger_indexes"] == []
+    assert resp.data["fingerprint_status"] == "pending"
+    assert not MemberBiometricTemplate.objects.filter(member=profile).exists()

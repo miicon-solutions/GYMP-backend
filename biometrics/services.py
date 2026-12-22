@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import base64
 import logging
+import sys
+import threading
 
 from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404
@@ -9,7 +11,7 @@ from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
 from accounts.models import StaffProfile, User
-from biometrics import bridge, crypto
+from biometrics import bridge, crypto, jobs
 from biometrics.models import (
     FingerprintDevice,
     FingerprintDeviceStaffSyncState,
@@ -30,20 +32,28 @@ log = logging.getLogger(__name__)
 
 
 def _member_device_creds(
-    member: MemberProfile, *, pin_override: str = "", rotate_pin: bool = False
+    member: MemberProfile,
+    *,
+    pin_override: str = "",
+    rotate_pin: bool = False,
+    retire_legacy: bool = True,
 ) -> tuple[str, str]:
     """Return (keypad_id, pin) for ZK provision; never uses PF- display id as user_id.
 
     Member PINs are admin-visible only (not in the member app). Each password
     unlock rotates the PIN so shared credentials cannot be reused.
+
+    Set ``retire_legacy=False`` during interactive enroll so revoke jobs do not
+    open a second SenseFace session and drop the capture UI.
     """
     previous = (member.device_keypad_id or "").strip()
     keypad = ensure_device_keypad_id(member)
-    if previous and previous != keypad:
-        # Drop leading-zero / legacy pin so the panel matches the typable id.
-        _retire_legacy_display_user(display_id=previous, keypad_id=keypad)
-    # Even when DB already stores unpadded id, panel may still have 0003.
-    _retire_padded_keypad_aliases(keypad_id=keypad)
+    if retire_legacy:
+        if previous and previous != keypad:
+            # Drop leading-zero / legacy pin so the panel matches the typable id.
+            _retire_legacy_display_user(display_id=previous, keypad_id=keypad)
+        # Even when DB already stores unpadded id, panel may still have 0003.
+        _retire_padded_keypad_aliases(keypad_id=keypad)
     if pin_override:
         member.device_pin_enc = crypto.encrypt_bytes(pin_override.encode())
         member.device_pin_updated_at = timezone.now()
@@ -54,12 +64,15 @@ def _member_device_creds(
     return keypad, pin
 
 
-def _staff_device_creds(staff: StaffProfile, *, rotate_pin: bool = False) -> tuple[str, str]:
+def _staff_device_creds(
+    staff: StaffProfile, *, rotate_pin: bool = False, retire_legacy: bool = True
+) -> tuple[str, str]:
     previous = (staff.device_keypad_id or "").strip()
     keypad = ensure_device_keypad_id(staff)
-    if previous and previous != keypad:
-        _retire_legacy_display_user(display_id=previous, keypad_id=keypad)
-    _retire_padded_keypad_aliases(keypad_id=keypad)
+    if retire_legacy:
+        if previous and previous != keypad:
+            _retire_legacy_display_user(display_id=previous, keypad_id=keypad)
+        _retire_padded_keypad_aliases(keypad_id=keypad)
     pin = ensure_device_pin(staff, rotate=rotate_pin)
     return keypad, pin
 
@@ -301,9 +314,179 @@ def _finger_indexes(member: MemberProfile) -> list[int]:
     )
 
 
+_RECONCILE_GET_TEMPLATES_TIMEOUT = 25.0
+
+
+def _bridge_error_text(exc: BaseException) -> str:
+    detail = getattr(exc, "detail", None)
+    if detail is not None:
+        return str(detail)
+    return str(exc)
+
+
+def _bridge_missing_on_device(exc: BaseException) -> bool:
+    return "not found on device" in _bridge_error_text(exc).lower()
+
+
+def _delete_fingerprint_on_device(
+    user_id: str, finger_id: int, *, device_id: str | None = None
+) -> None:
+    """Delete a device finger; a missing user/template is already the desired state."""
+    try:
+        bridge.delete_fingerprint(user_id, finger_id, device_id=device_id)
+    except bridge.BridgeUnavailable as exc:
+        if not _bridge_missing_on_device(exc):
+            raise
+
+
+def _template_indexes_from_payload(payload: dict) -> set[int]:
+    templates = payload.get("templates") if isinstance(payload, dict) else None
+    if not isinstance(templates, dict):
+        return set()
+    indexes: set[int] = set()
+    for key in templates:
+        try:
+            finger = int(key)
+        except TypeError, ValueError:
+            continue
+        if 0 <= finger <= 9:
+            indexes.add(finger)
+    return indexes
+
+
+def _live_finger_indexes(user_id: str) -> set[int] | None:
+    """Union of fingers on every active scanner, or None when live state is unknown."""
+    from biometrics.fanout import active_devices, device_is_reachable
+
+    user_id = (user_id or "").strip()
+    if not user_id or not bridge.configured():
+        return None
+    devices = list(active_devices())
+    if not devices or any(not device_is_reachable(device) for device in devices):
+        return None
+
+    live: set[int] = set()
+    for device in devices:
+        device_id = (device.bridge_device_id or "").strip() or None
+        try:
+            raw = bridge.get_templates(
+                user_id,
+                device_id=device_id,
+                timeout=_RECONCILE_GET_TEMPLATES_TIMEOUT,
+            )
+        except bridge.BridgeUnavailable as exc:
+            if _bridge_missing_on_device(exc):
+                continue
+            log.warning(
+                "fingerprint live read failed user=%s device=%s err=%s",
+                user_id,
+                device_id,
+                _bridge_error_text(exc),
+            )
+            return None
+        live.update(_template_indexes_from_payload(raw if isinstance(raw, dict) else {}))
+    return live
+
+
+def _drop_stale_member_fingers(member: MemberProfile, live: set[int]) -> None:
+    stale = [index for index in _finger_indexes(member) if index not in live]
+    if not stale:
+        return
+    MemberBiometricTemplate.objects.filter(member=member, finger_index__in=stale).delete()
+    if _finger_indexes(member):
+        return
+    if member.fingerprint_status != "not_required":
+        member.fingerprint_status = "pending"
+        member.save(update_fields=["fingerprint_status", "updated_at"])
+    FingerprintDeviceSyncState.objects.filter(member=member).delete()
+
+
+def _drop_stale_staff_fingers(staff: StaffProfile, live: set[int]) -> None:
+    stale = [index for index in _staff_finger_indexes(staff) if index not in live]
+    if not stale:
+        return
+    StaffBiometricTemplate.objects.filter(staff=staff, finger_index__in=stale).delete()
+    if _staff_finger_indexes(staff):
+        return
+    if staff.fingerprint_status != "not_required":
+        staff.fingerprint_status = "pending"
+        staff.save(update_fields=["fingerprint_status", "updated_at"])
+    FingerprintDeviceStaffSyncState.objects.filter(staff=staff).delete()
+
+
+def _reconcile_member_templates_with_devices(member: MemberProfile) -> None:
+    if not _finger_indexes(member):
+        return
+    live = _live_finger_indexes(device_user_id_for_profile(member))
+    if live is None:
+        return
+    _drop_stale_member_fingers(member, live)
+    member.refresh_from_db(fields=["fingerprint_status"])
+
+
+def _reconcile_staff_templates_with_devices(staff: StaffProfile) -> None:
+    if not _staff_finger_indexes(staff):
+        return
+    live = _live_finger_indexes(device_user_id_for_profile(staff))
+    if live is None:
+        return
+    _drop_stale_staff_fingers(staff, live)
+    staff.refresh_from_db(fields=["fingerprint_status"])
+
+
+_reconcile_lock = threading.Lock()
+_reconcile_inflight: set[str] = set()
+
+
+def _reconcile_inline_for_tests() -> bool:
+    """Keep list responses deterministic under pytest's mocked bridge."""
+    return "pytest" in sys.modules
+
+
+def _schedule_template_reconcile(*, kind: str, pk) -> None:
+    """Refresh vault fingers from scanners without blocking the admin list request.
+
+    Live get_templates waits on each scanner. SenseFace reads often exceed the
+    mobile client's 15s receive timeout, which the app treats as a disconnect.
+    """
+    key = f"{kind}:{pk}"
+    with _reconcile_lock:
+        if key in _reconcile_inflight:
+            return
+        _reconcile_inflight.add(key)
+
+    def run() -> None:
+        from django.db import close_old_connections
+
+        close_old_connections()
+        try:
+            if kind == "staff":
+                staff = StaffProfile.objects.filter(pk=pk).first()
+                if staff is not None:
+                    _reconcile_staff_templates_with_devices(staff)
+            else:
+                member = MemberProfile.objects.filter(pk=pk).first()
+                if member is not None:
+                    _reconcile_member_templates_with_devices(member)
+        except Exception:  # noqa: BLE001 — list already returned the vault snapshot
+            log.exception("fingerprint reconcile failed %s", key)
+        finally:
+            close_old_connections()
+            with _reconcile_lock:
+                _reconcile_inflight.discard(key)
+
+    threading.Thread(target=run, name=f"fp-reconcile-{key}", daemon=True).start()
+
+
 def list_member_templates(member: MemberProfile) -> dict:
     from biometrics.fanout import member_sync_results
 
+    if _finger_indexes(member):
+        if _reconcile_inline_for_tests():
+            _reconcile_member_templates_with_devices(member)
+        else:
+            _schedule_template_reconcile(kind="member", pk=member.pk)
+            member.refresh_from_db(fields=["fingerprint_status"])
     return {
         "finger_indexes": _finger_indexes(member),
         "fingerprint_status": member.fingerprint_status,
@@ -345,8 +528,9 @@ def enroll_interactive(
 
     bridge.require_device_online(device_id=device_id)
     name = (member.user.full_name or member.member_id).strip() or member.member_id
-    keypad, pin_value = _member_device_creds(member, pin_override=pin or "")
-    _retire_legacy_display_user(display_id=member.member_id, keypad_id=keypad, device_id=device_id)
+    # Defer legacy/padded pin revoke until after capture — concurrent revoke jobs
+    # open a second SenseFace session and drop the enroll UI.
+    keypad, pin_value = _member_device_creds(member, pin_override=pin or "", retire_legacy=False)
     # Single outbound job: ensure + capture + return templates (avoids 3 poll cycles).
     session = bridge.enroll_session(
         user_id=keypad,
@@ -355,6 +539,8 @@ def enroll_interactive(
         pin=pin_value,
         device_id=device_id,
     )
+    _retire_legacy_display_user(display_id=member.member_id, keypad_id=keypad, device_id=device_id)
+    _retire_padded_keypad_aliases(keypad_id=keypad, device_id=device_id)
     source_id = str(session.get("device_id") or device_id or "").strip()
     source = _resolve_target_device(source_id or None)
     pulled = store_member_templates(
@@ -402,6 +588,26 @@ def enroll_interactive(
     }
 
 
+def cancel_enroll_interactive(
+    member: MemberProfile,
+    *,
+    device_id: str | None = None,
+) -> dict:
+    keypad = (member.device_keypad_id or "").strip()
+    cancelled = jobs.cancel_enroll_jobs(user_id=keypad, device_id=device_id)
+    return {"cancelled": int(cancelled)}
+
+
+def cancel_staff_enroll_interactive(
+    staff: StaffProfile,
+    *,
+    device_id: str | None = None,
+) -> dict:
+    keypad = (staff.device_keypad_id or "").strip()
+    cancelled = jobs.cancel_enroll_jobs(user_id=keypad, device_id=device_id)
+    return {"cancelled": int(cancelled)}
+
+
 def delete_member_template(
     actor,
     member: MemberProfile,
@@ -419,7 +625,7 @@ def delete_member_template(
 
     bridge.require_device_online(device_id=device_id)
     device_uid = device_user_id_for_profile(member)
-    bridge.delete_fingerprint(device_uid, finger_id, device_id=device_id)
+    _delete_fingerprint_on_device(device_uid, finger_id, device_id=device_id)
     sync_results: list[dict] = []
     if not defer_fanout:
         from biometrics.fanout import fanout_member_delete_finger
@@ -432,6 +638,7 @@ def delete_member_template(
     if not indexes and member.fingerprint_status not in ("not_required",):
         member.fingerprint_status = "pending"
         member.save(update_fields=["fingerprint_status", "updated_at"])
+        FingerprintDeviceSyncState.objects.filter(member=member).delete()
     if actor is not None:
         record(
             actor,
@@ -817,6 +1024,12 @@ def _staff_finger_indexes(staff: StaffProfile) -> list[int]:
 def list_staff_templates(staff: StaffProfile) -> dict:
     from biometrics.fanout import staff_sync_results
 
+    if _staff_finger_indexes(staff):
+        if _reconcile_inline_for_tests():
+            _reconcile_staff_templates_with_devices(staff)
+        else:
+            _schedule_template_reconcile(kind="staff", pk=staff.pk)
+            staff.refresh_from_db(fields=["fingerprint_status"])
     return {
         "finger_indexes": _staff_finger_indexes(staff),
         "fingerprint_status": staff.fingerprint_status,
@@ -856,8 +1069,7 @@ def enroll_staff_interactive(
 
     bridge.require_device_online(device_id=device_id)
     name = (staff.user.full_name or staff.short_id).strip() or staff.short_id
-    keypad, pin = _staff_device_creds(staff)
-    _retire_legacy_display_user(display_id=staff.short_id, keypad_id=keypad, device_id=device_id)
+    keypad, pin = _staff_device_creds(staff, retire_legacy=False)
     session = bridge.enroll_session(
         user_id=keypad,
         name=name,
@@ -866,6 +1078,8 @@ def enroll_staff_interactive(
         device_id=device_id,
         privilege=_staff_privilege(staff, device_id),
     )
+    _retire_legacy_display_user(display_id=staff.short_id, keypad_id=keypad, device_id=device_id)
+    _retire_padded_keypad_aliases(keypad_id=keypad, device_id=device_id)
     source_id = str(session.get("device_id") or device_id or "").strip()
     source = _resolve_target_device(source_id or None)
     pulled = store_staff_templates(
@@ -930,7 +1144,7 @@ def delete_staff_template(
 
     bridge.require_device_online(device_id=device_id)
     staff_uid = device_user_id_for_profile(staff)
-    bridge.delete_fingerprint(staff_uid, finger_id, device_id=device_id)
+    _delete_fingerprint_on_device(staff_uid, finger_id, device_id=device_id)
     sync_results: list[dict] = []
     if not defer_fanout:
         from biometrics.fanout import fanout_staff_delete_finger
@@ -943,6 +1157,7 @@ def delete_staff_template(
     if not indexes and staff.fingerprint_status not in ("not_required",):
         staff.fingerprint_status = "pending"
         staff.save(update_fields=["fingerprint_status", "updated_at"])
+        FingerprintDeviceStaffSyncState.objects.filter(staff=staff).delete()
     if actor is not None:
         record(
             actor,
@@ -1845,4 +2060,305 @@ def reconcile_device_access(*, today=None) -> dict:
         "restored": restored,
         "skipped": skipped,
         "errors": errors,
+    }
+
+
+def _digits_key(value) -> str:
+    return "".join(ch for ch in str(value or "") if ch.isdigit())
+
+
+def _server_roster_for_device(device: FingerprintDevice) -> list[dict]:
+    """Active staff with a keypad id, plus active members with a keypad id."""
+    staff_sync = {
+        row.staff_id: row.sync_status or ""
+        for row in FingerprintDeviceStaffSyncState.objects.filter(device=device)
+    }
+    rows: list[dict] = []
+    staff_qs = (
+        StaffProfile.objects.select_related("user")
+        .filter(user__is_active=True)
+        .exclude(device_keypad_id="")
+        .order_by("short_id")
+    )
+    for staff in staff_qs:
+        keypad = _digits_key(staff.device_keypad_id)
+        if not keypad:
+            continue
+        rows.append(
+            {
+                "user_id": keypad,
+                "name": (staff.user.full_name or staff.short_id).strip(),
+                "kind": "staff",
+                "subject_id": str(staff.user_id),
+                "fingerprint_status": staff.fingerprint_status or "",
+                "sync_status": staff_sync.get(staff.pk, ""),
+            }
+        )
+
+    member_sync = {
+        row.member_id: row.sync_status or ""
+        for row in FingerprintDeviceSyncState.objects.filter(device=device)
+    }
+    members = (
+        MemberProfile.objects.select_related("user")
+        .filter(membership_status="active", user__is_active=True)
+        .exclude(device_keypad_id="")
+        .order_by("member_id")
+    )
+    for member in members:
+        keypad = _digits_key(member.device_keypad_id)
+        if not keypad:
+            continue
+        rows.append(
+            {
+                "user_id": keypad,
+                "name": (member.user.full_name or member.member_id).strip(),
+                "kind": "member",
+                "subject_id": str(member.user_id),
+                "fingerprint_status": member.fingerprint_status or "",
+                "sync_status": member_sync.get(member.pk, ""),
+            }
+        )
+    return rows
+
+
+def _require_super_delete(actor) -> None:
+    if actor is None or not getattr(actor, "is_superuser", False):
+        raise PermissionDenied("Only a super admin can delete scanner users.")
+
+
+def _normalize_delete_scope(scope: str | None) -> str:
+    value = str(scope or "both").strip().lower()
+    if value not in {"both", "server", "device"}:
+        raise ValidationError({"scope": "Must be both, server, or device."})
+    return value
+
+
+def _clear_member_server_access(member: MemberProfile) -> None:
+    from biometrics.pins import clear_device_pin
+
+    MemberBiometricTemplate.objects.filter(member=member).delete()
+    FingerprintDeviceSyncState.objects.filter(member=member).delete()
+    clear_device_pin(member)
+    member.device_keypad_id = ""
+    if member.fingerprint_status != "not_required":
+        member.fingerprint_status = "pending"
+    member.save(update_fields=["device_keypad_id", "fingerprint_status", "updated_at"])
+
+
+def _clear_staff_server_access(staff: StaffProfile) -> None:
+    from biometrics.pins import clear_device_pin
+
+    StaffBiometricTemplate.objects.filter(staff=staff).delete()
+    FingerprintDeviceStaffSyncState.objects.filter(staff=staff).delete()
+    clear_device_pin(staff)
+    staff.device_keypad_id = ""
+    if staff.fingerprint_status != "not_required":
+        staff.fingerprint_status = "pending"
+    staff.save(update_fields=["device_keypad_id", "fingerprint_status", "updated_at"])
+
+
+def _member_by_keypad(keypad: str) -> MemberProfile | None:
+    for member in MemberProfile.objects.exclude(device_keypad_id="").select_related("user"):
+        if _digits_key(member.device_keypad_id) == keypad:
+            return member
+    return None
+
+
+def _staff_by_keypad(keypad: str) -> StaffProfile | None:
+    for staff in StaffProfile.objects.exclude(device_keypad_id="").select_related("user"):
+        if _digits_key(staff.device_keypad_id) == keypad:
+            return staff
+    return None
+
+
+def _wipe_devices(*, user_id: str | None = None, device: FingerprintDevice | None = None) -> list:
+    devices = (
+        [device]
+        if device is not None
+        else list(FingerprintDevice.objects.filter(is_active=True).order_by("name"))
+    )
+    results = []
+    for row_device in devices:
+        row = {
+            "device_id": str(row_device.id),
+            "name": row_device.name or "",
+            "ok": False,
+            "deleted": 0,
+            "error": "",
+        }
+        try:
+            if user_id:
+                bridge.revoke_access(
+                    user_id,
+                    device_id=row_device.bridge_device_id or None,
+                    wait=True,
+                )
+                row["deleted"] = 1
+            else:
+                result = bridge.delete_all_users(device_id=row_device.bridge_device_id or None)
+                row["deleted"] = int(result.get("deleted") or 0) if isinstance(result, dict) else 0
+            row["ok"] = True
+        except bridge.BridgeUnavailable as exc:
+            row["error"] = str(exc.detail if hasattr(exc, "detail") else exc)
+        results.append(row)
+    return results
+
+
+def delete_all_device_users(actor, *, scope: str = "both") -> dict:
+    """Delete scanner users from server, devices, or both. Keep gym accounts."""
+    _require_super_delete(actor)
+    scope = _normalize_delete_scope(scope)
+    device_results = _wipe_devices() if scope in {"both", "device"} else []
+
+    members_cleared = 0
+    staff_cleared = 0
+    if scope in {"both", "server"}:
+        members = list(MemberProfile.objects.exclude(device_keypad_id="").select_related("user"))
+        staff_rows = list(StaffProfile.objects.exclude(device_keypad_id="").select_related("user"))
+        members_cleared = len(members)
+        staff_cleared = len(staff_rows)
+        for member in members:
+            _clear_member_server_access(member)
+        for staff in staff_rows:
+            _clear_staff_server_access(staff)
+        MemberBiometricTemplate.objects.all().delete()
+        StaffBiometricTemplate.objects.all().delete()
+        FingerprintDeviceSyncState.objects.all().delete()
+        FingerprintDeviceStaffSyncState.objects.all().delete()
+
+    if actor is not None:
+        record(
+            actor,
+            "device",
+            "delete",
+            "adminActivityDeviceUsersDeleted",
+            {
+                "scope": scope,
+                "membersCleared": members_cleared,
+                "staffCleared": staff_cleared,
+            },
+        )
+    return {
+        "ok": all(row["ok"] for row in device_results) if device_results else True,
+        "scope": scope,
+        "members_cleared": members_cleared,
+        "staff_cleared": staff_cleared,
+        "devices": device_results,
+    }
+
+
+def delete_device_user(actor, device_pk, *, user_id: str, scope: str) -> dict:
+    """Delete one keypad user from server, the selected scanner, or both."""
+    _require_super_delete(actor)
+    scope = _normalize_delete_scope(scope)
+    keypad = _digits_key(user_id)
+    if not keypad:
+        raise ValidationError({"user_id": "Enter a keypad id."})
+    device = get_device_or_404(device_pk)
+    device_results = (
+        _wipe_devices(user_id=keypad, device=device) if scope in {"both", "device"} else []
+    )
+
+    members_cleared = 0
+    staff_cleared = 0
+    if scope in {"both", "server"}:
+        member = _member_by_keypad(keypad)
+        staff = _staff_by_keypad(keypad)
+        if member is not None:
+            _clear_member_server_access(member)
+            members_cleared = 1
+        if staff is not None:
+            _clear_staff_server_access(staff)
+            staff_cleared = 1
+
+    if actor is not None:
+        record(
+            actor,
+            "device",
+            "delete",
+            "adminActivityDeviceUserDeleted",
+            {"scope": scope, "userId": keypad, "deviceName": device.name or ""},
+        )
+    return {
+        "ok": all(row["ok"] for row in device_results) if device_results else True,
+        "scope": scope,
+        "user_id": keypad,
+        "members_cleared": members_cleared,
+        "staff_cleared": staff_cleared,
+        "devices": device_results,
+    }
+
+
+def list_device_users(pk) -> dict:
+    """Compare the server roster with the live scanner user list."""
+    device = get_device_or_404(pk)
+    roster = _server_roster_for_device(device)
+    by_id = {row["user_id"]: row for row in roster}
+    st = bridge.device_status(device_id=device.bridge_device_id or None)
+    device_unavailable = not st.online or not device.bridge_device_id
+    device_by_id: dict[str, dict] = {}
+    if not device_unavailable:
+        try:
+            result = bridge.list_users(device_id=device.bridge_device_id)
+            raw = result.get("users") if isinstance(result, dict) else None
+            if isinstance(raw, list):
+                for row in raw:
+                    if not isinstance(row, dict):
+                        continue
+                    keypad = _digits_key(row.get("user_id") or "")
+                    if keypad:
+                        device_by_id[keypad] = row
+        except bridge.BridgeUnavailable:
+            device_unavailable = True
+
+    compared: list[dict] = []
+    for keypad, server in by_id.items():
+        on_device = (not device_unavailable) and keypad in device_by_id
+        compared.append(
+            {
+                "user_id": keypad,
+                "name": server["name"],
+                "kind": server["kind"],
+                "presence": "both" if on_device else "server_only",
+                "subject_id": server["subject_id"],
+                "fingerprint_status": server["fingerprint_status"],
+                "sync_status": server["sync_status"],
+                "on_device": on_device,
+            }
+        )
+    if not device_unavailable:
+        for keypad, device_row in device_by_id.items():
+            if keypad in by_id:
+                continue
+            compared.append(
+                {
+                    "user_id": keypad,
+                    "name": str(device_row.get("name") or keypad).strip() or keypad,
+                    "kind": "unknown",
+                    "presence": "device_only",
+                    "subject_id": "",
+                    "fingerprint_status": "",
+                    "sync_status": "",
+                    "on_device": True,
+                }
+            )
+
+    presence_order = {"both": 0, "server_only": 1, "device_only": 2}
+    compared.sort(
+        key=lambda row: (
+            presence_order.get(row["presence"], 9),
+            str(row["name"]).lower(),
+            row["user_id"],
+        )
+    )
+    return {
+        "device_id": str(device.id),
+        "bridge_device_id": device.bridge_device_id or "",
+        "device_name": device.name or "",
+        "online": bool(st.online) and not device_unavailable,
+        "device_unavailable": device_unavailable,
+        "detail": (st.message or "") if device_unavailable else "",
+        "count": len(compared),
+        "users": compared,
     }

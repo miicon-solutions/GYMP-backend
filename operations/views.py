@@ -7,7 +7,14 @@ from rest_framework.response import Response
 from accounts.identifiers import strip_member_id_prefix
 from accounts.models import User
 from biometrics import services as bio
-from biometrics.serializers import DeviceRegistryOutput, DeviceRegistryPatchInput
+from biometrics.serializers import (
+    DeviceRegistryOutput,
+    DeviceRegistryPatchInput,
+    DeviceUserDeleteInput,
+    DeviceUsersCompareOutput,
+    DeviceUsersDeleteAllOutput,
+    DeviceUsersDeleteInput,
+)
 from core.api import AdminOnly, StaffPermission, SuperOnly
 from core.endpoints import query_parameters
 from operations import services
@@ -470,6 +477,53 @@ class AdminDeviceDetail(generics.GenericAPIView):
         return Response(
             bio.update_device(request.user, bio.get_device_or_404(pk), data.validated_data)
         )
+
+
+class AdminDeviceUsersDeleteAll(generics.GenericAPIView):
+    """Delete scanner users from the server, every scanner, or both."""
+
+    permission_classes = [SuperOnly]
+
+    @extend_schema(request=DeviceUsersDeleteInput, responses={200: DeviceUsersDeleteAllOutput})
+    def post(self, request, *args, **kwargs):
+        data = DeviceUsersDeleteInput(data=request.data or {})
+        data.is_valid(raise_exception=True)
+        return Response(
+            bio.delete_all_device_users(
+                request.user, scope=data.validated_data.get("scope") or "both"
+            )
+        )
+
+
+class AdminDeviceUserDelete(generics.GenericAPIView):
+    """Delete one keypad user from server, the selected scanner, or both."""
+
+    permission_classes = [SuperOnly]
+
+    @extend_schema(request=DeviceUserDeleteInput, responses={200: DeviceUsersDeleteAllOutput})
+    def post(self, request, pk, *args, **kwargs):
+        data = DeviceUserDeleteInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        return Response(
+            bio.delete_device_user(
+                request.user,
+                pk,
+                user_id=data.validated_data["user_id"],
+                scope=data.validated_data["scope"],
+            )
+        )
+
+
+class AdminDeviceUsers(generics.GenericAPIView):
+    """Compare server roster with the live user list on one scanner."""
+
+    permission_classes = [StaffPermission("device_controllers.view")]
+
+    @extend_schema(responses={200: DeviceUsersCompareOutput, 503: DeviceUsersCompareOutput})
+    def get(self, request, pk, *args, **kwargs):
+        payload = bio.list_device_users(pk)
+        status_code = 503 if payload["device_unavailable"] else 200
+        return Response(payload, status=status_code)
 
 
 class StaffDeviceGrantsView(generics.GenericAPIView):
