@@ -154,6 +154,7 @@ core/             # shared API helpers, middleware, permissions
   `GET …/internal/bridge/jobs/` (claim), `POST …/jobs/{id}/complete/`,
   `POST …/internal/biometrics/vault-export/`, `POST …/vault-sync-ack/`.
   Admin enroll/push/delete enqueue jobs and wait until the bridge completes.
+  Claim prefers pending `enroll` / `enroll_session` over older vault reads.
 - Attendance is bridge→API push only. `ATTENDANCE_BRIDGE_PULL` defaults **false**
   (legacy inbound pull; needs deprecated `ZKTECO_BRIDGE_URL`).
 - SSLCommerz: session → gateway → IPN/confirm; return pages never activate alone;
@@ -179,11 +180,22 @@ core/             # shared API helpers, middleware, permissions
 - Interactive enroll (`POST …/members|staff/{id}/fingerprint/enroll/` with
   `finger_id`) blocks on the bridge (~30s client timeout) while the person
   presses the scanner, then pulls templates into the vault and sets
-  `fingerprint_status=ready`.
+  `fingerprint_status=ready`. The wait returns as soon as the source scanner
+  stores the finger; other-scanner fan-out is a later sync. Vault store
+  requires the requested `finger_id` in the returned templates. SenseFace
+  BIO capture lands on slot 0 first; the bridge moves that template onto
+  the selected slot before the job completes. A later finger must keep
+  every previously stored slot and return the full template map so the
+  vault upserts the new finger without replacing earlier ones. Pull slot
+  reads can miss that relocated finger even when the bulk dump already
+  lists it.
 - List/delete vault fingers:
   `GET/DELETE …/fingerprint/templates/` (+ `{finger_id}/` for delete). Delete
   removes the slot on the device via bridge, then the vault row; empty vault
-  returns status to `pending` (unless `not_required`).
+  returns status to `pending` (unless `not_required`). Skip live vault
+  reconcile while an enroll job for that keypad is pending or claimed.
+  Scanner rebind sync pushes staff only when they have vault fingers or a
+  controller grant on that device.
 - Staff vault: `StaffBiometricTemplate` + `StaffProfile.fingerprint_status`
   (default `pending`). Staff attendance punches land in `StaffCheckIn` /
   `StaffCheckInPunch` via the same internal check-in route (wire field still

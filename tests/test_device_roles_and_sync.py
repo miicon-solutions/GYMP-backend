@@ -345,6 +345,34 @@ def test_offline_sync_target_stays_pending_until_heartbeat(client, staff, member
     retry_pending_device_sync(sense, reconcile=False)
 
 
+def test_rebind_does_not_push_staff_without_fingerprint_or_controller(
+    client, staff, super_admin, settings
+):
+    _heartbeat(client, settings)
+    profile = super_admin.staff_profile
+    profile.device_keypad_id = "7400"
+    profile.fingerprint_status = "pending"
+    profile.device_admin = False
+    profile.save(
+        update_fields=["device_keypad_id", "fingerprint_status", "device_admin", "updated_at"]
+    )
+    staff.staff_profile.device_keypad_id = "1002"
+    staff.staff_profile.save(update_fields=["device_keypad_id", "updated_at"])
+    _heartbeat(
+        client,
+        settings,
+        ip="192.168.0.210",
+        port=4370,
+    )
+    pushed = set(
+        BridgeDeviceJob.objects.filter(kind=BridgeDeviceJob.KIND_PUSH_USER).values_list(
+            "payload__user_id", flat=True
+        )
+    )
+    assert "7400" not in pushed
+    assert "1002" not in pushed
+
+
 def test_claim_does_not_steal_other_device_jobs(client, settings):
     _heartbeat(client, settings)
     job = BridgeDeviceJob.objects.create(

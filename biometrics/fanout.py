@@ -620,9 +620,7 @@ def retry_pending_device_sync(device: FingerprintDevice, *, reconcile: bool = Fa
         if staff.pk in seen_staff:
             continue
         seen_staff.add(staff.pk)
-        needs_user = (
-            staff.biometric_templates.exists() or staff_is_controller(staff, device) or reconcile
-        )
+        needs_user = staff.biometric_templates.exists() or staff_is_controller(staff, device)
         if not needs_user:
             continue
         try:

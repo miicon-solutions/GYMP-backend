@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
@@ -108,6 +109,44 @@ def test_list_member_templates_clears_fingers_missing_on_devices(client, staff, 
     assert not MemberBiometricTemplate.objects.filter(member=profile).exists()
 
 
+def test_list_member_templates_keeps_vault_during_enroll(client, staff, member):
+    from biometrics.models import BridgeDeviceJob
+
+    profile = member.member_profile
+    profile.fingerprint_status = "ready"
+    profile.device_keypad_id = "4"
+    profile.save(update_fields=["fingerprint_status", "device_keypad_id", "updated_at"])
+    _seed_template(profile, 0)
+    FingerprintDevice.objects.create(
+        name="F19/ID",
+        lan_ip="192.168.0.201",
+        port=4370,
+        serial="SN-F19",
+        bridge_device_id="dev-f19",
+        is_active=True,
+        scanner_online=True,
+        last_seen_at=timezone.now(),
+        user_count=1,
+    )
+    BridgeDeviceJob.objects.create(
+        kind=BridgeDeviceJob.KIND_ENROLL_SESSION,
+        status=BridgeDeviceJob.STATUS_CLAIMED,
+        payload={"user_id": "4", "finger_id": 5},
+        bridge_device_id="dev-f19",
+        expires_at=timezone.now() + timedelta(seconds=60),
+    )
+    client.force_authenticate(staff)
+    with patch(
+        "biometrics.bridge.get_templates",
+        return_value={"ok": True, "templates": {}},
+    ):
+        resp = client.get(f"/api/v1/admin/members/{member.pk}/fingerprint/templates/")
+    assert resp.status_code == 200
+    assert resp.data["finger_indexes"] == [0]
+    profile.refresh_from_db()
+    assert MemberBiometricTemplate.objects.filter(member=profile, finger_index=0).exists()
+
+
 def test_enroll_interactive_sets_ready(client, staff, member, settings):
     settings.ZKTECO_BRIDGE_URL = "http://bridge.test"
     settings.ZKTECO_BRIDGE_KEY = "test-key"
@@ -136,6 +175,31 @@ def test_enroll_interactive_sets_ready(client, staff, member, settings):
     profile.refresh_from_db()
     assert profile.fingerprint_status == "ready"
     assert MemberBiometricTemplate.objects.filter(member=profile, finger_index=1).exists()
+
+
+def test_enroll_interactive_rejects_mismatched_finger_slot(client, staff, member, settings):
+    settings.ZKTECO_BRIDGE_URL = "http://bridge.test"
+    settings.ZKTECO_BRIDGE_KEY = "test-key"
+    profile = member.member_profile
+    template_b64 = base64.b64encode(b"captured-template").decode()
+
+    client.force_authenticate(staff)
+    with (
+        patch("biometrics.bridge.require_device_online", return_value=None),
+        patch(
+            "biometrics.bridge.enroll_session",
+            return_value={"ok": True, "finger_id": 0, "templates": {"0": template_b64}},
+        ),
+    ):
+        resp = client.post(
+            f"/api/v1/admin/members/{member.pk}/fingerprint/enroll/",
+            {"finger_id": 6},
+            format="json",
+        )
+    assert resp.status_code == 400
+    assert "finger_id" in resp.data
+    profile.refresh_from_db()
+    assert not MemberBiometricTemplate.objects.filter(member=profile).exists()
 
 
 def test_enroll_interactive_requires_finger_id(client, staff, member):

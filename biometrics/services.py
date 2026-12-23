@@ -339,6 +339,19 @@ def _delete_fingerprint_on_device(
             raise
 
 
+def _require_enrolled_finger(templates: dict, finger_id: int) -> None:
+    indexes = _template_indexes_from_payload({"templates": templates or {}})
+    if int(finger_id) not in indexes:
+        raise ValidationError(
+            {
+                "finger_id": (
+                    "The scanner stored a different finger slot than the one selected. "
+                    "Retry enrollment for that finger."
+                )
+            }
+        )
+
+
 def _template_indexes_from_payload(payload: dict) -> set[int]:
     templates = payload.get("templates") if isinstance(payload, dict) else None
     if not isinstance(templates, dict):
@@ -414,10 +427,26 @@ def _drop_stale_staff_fingers(staff: StaffProfile, live: set[int]) -> None:
     FingerprintDeviceStaffSyncState.objects.filter(staff=staff).delete()
 
 
+def _enroll_in_flight(user_id: str) -> bool:
+    from biometrics.models import BridgeDeviceJob
+
+    needle = (user_id or "").strip()
+    if not needle:
+        return False
+    return BridgeDeviceJob.objects.filter(
+        kind__in=(BridgeDeviceJob.KIND_ENROLL, BridgeDeviceJob.KIND_ENROLL_SESSION),
+        status__in=(BridgeDeviceJob.STATUS_PENDING, BridgeDeviceJob.STATUS_CLAIMED),
+        payload__user_id=needle,
+    ).exists()
+
+
 def _reconcile_member_templates_with_devices(member: MemberProfile) -> None:
     if not _finger_indexes(member):
         return
-    live = _live_finger_indexes(device_user_id_for_profile(member))
+    user_id = device_user_id_for_profile(member)
+    if _enroll_in_flight(user_id):
+        return
+    live = _live_finger_indexes(user_id)
     if live is None:
         return
     _drop_stale_member_fingers(member, live)
@@ -427,7 +456,10 @@ def _reconcile_member_templates_with_devices(member: MemberProfile) -> None:
 def _reconcile_staff_templates_with_devices(staff: StaffProfile) -> None:
     if not _staff_finger_indexes(staff):
         return
-    live = _live_finger_indexes(device_user_id_for_profile(staff))
+    user_id = device_user_id_for_profile(staff)
+    if _enroll_in_flight(user_id):
+        return
+    live = _live_finger_indexes(user_id)
     if live is None:
         return
     _drop_stale_staff_fingers(staff, live)
@@ -543,10 +575,12 @@ def enroll_interactive(
     _retire_padded_keypad_aliases(keypad_id=keypad, device_id=device_id)
     source_id = str(session.get("device_id") or device_id or "").strip()
     source = _resolve_target_device(source_id or None)
+    session_templates = session.get("templates") or {}
+    _require_enrolled_finger(session_templates, finger_id)
     pulled = store_member_templates(
         actor,
         member,
-        templates=session.get("templates") or {},
+        templates=session_templates,
         source_bridge_device_id=source_id or (source.bridge_device_id if source else ""),
         fp_version=(source.fp_version if source else None),
     )
@@ -1082,10 +1116,12 @@ def enroll_staff_interactive(
     _retire_padded_keypad_aliases(keypad_id=keypad, device_id=device_id)
     source_id = str(session.get("device_id") or device_id or "").strip()
     source = _resolve_target_device(source_id or None)
+    session_templates = session.get("templates") or {}
+    _require_enrolled_finger(session_templates, finger_id)
     pulled = store_staff_templates(
         actor,
         staff,
-        templates=session.get("templates") or {},
+        templates=session_templates,
         source_bridge_device_id=source_id or (source.bridge_device_id if source else ""),
         fp_version=(source.fp_version if source else None),
     )

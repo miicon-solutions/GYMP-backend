@@ -84,6 +84,36 @@ def test_device_status_stale_heartbeat(client, staff, settings):
     assert resp.data["online"] is False
 
 
+def test_claim_prefers_enroll_over_older_jobs(client, settings):
+    _heartbeat(client, settings)
+    older = BridgeDeviceJob.objects.create(
+        kind=BridgeDeviceJob.KIND_GET_TEMPLATES,
+        status=BridgeDeviceJob.STATUS_PENDING,
+        payload={"user_id": "3"},
+        bridge_device_id="dev-1",
+        expires_at=timezone.now() + timedelta(seconds=60),
+    )
+    enroll = BridgeDeviceJob.objects.create(
+        kind=BridgeDeviceJob.KIND_ENROLL_SESSION,
+        status=BridgeDeviceJob.STATUS_PENDING,
+        payload={"user_id": "3", "finger_id": 1},
+        bridge_device_id="dev-1",
+        expires_at=timezone.now() + timedelta(seconds=60),
+    )
+    claim = client.get(
+        "/api/v1/internal/bridge/jobs/",
+        {"bridge_device_id": "dev-1", "limit": 1},
+        HTTP_X_DEVICE_KEY="test-device-key",
+    )
+    assert claim.status_code == 200
+    assert claim.data["count"] == 1
+    assert claim.data["jobs"][0]["id"] == str(enroll.id)
+    older.refresh_from_db()
+    enroll.refresh_from_db()
+    assert older.status == BridgeDeviceJob.STATUS_PENDING
+    assert enroll.status == BridgeDeviceJob.STATUS_CLAIMED
+
+
 def test_claim_and_complete_job(client, settings):
     _heartbeat(client, settings)
     job = BridgeDeviceJob.objects.create(

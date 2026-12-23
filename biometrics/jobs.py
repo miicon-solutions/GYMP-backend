@@ -268,11 +268,21 @@ def _claim_once(*, bridge_device_id: str | None = None, limit: int = 1) -> list[
         )
         bid = str(bridge_device_id or "").strip()
         if bid:
-            claimed = list(qs.filter(bridge_device_id=bid)[: max(1, int(limit))])
-        else:
+            qs = qs.filter(bridge_device_id=bid)
+        take = max(1, int(limit))
+        # Interactive enroll must not wait behind vault reconcile reads.
+        claimed = list(
+            qs.filter(
+                kind__in=(
+                    BridgeDeviceJob.KIND_ENROLL,
+                    BridgeDeviceJob.KIND_ENROLL_SESSION,
+                )
+            )[:take]
+        )
+        if not claimed:
             # Long-poll without a device id may return any job; the worker
             # executes it on the job's own bridge_device_id.
-            claimed = list(qs[: max(1, int(limit))])
+            claimed = list(qs[:take])
 
         out: list[BridgeDeviceJob] = []
         for job in claimed:
