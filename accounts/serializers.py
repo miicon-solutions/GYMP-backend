@@ -32,12 +32,22 @@ class GoogleInput(serializers.Serializer):
     id_token = serializers.CharField(max_length=12000)
 
 
+class AppleInput(serializers.Serializer):
+    id_token = serializers.CharField(max_length=12000)
+    full_name = serializers.CharField(required=False, allow_blank=True, max_length=200)
+
+
 class PublicConfigOutput(serializers.Serializer):
     google_sign_in = serializers.BooleanField()
+    apple_sign_in = serializers.BooleanField()
 
 
 class GoogleLinkInput(VerifyInput):
     google_session_id = serializers.UUIDField()
+
+
+class AppleLinkInput(VerifyInput):
+    apple_session_id = serializers.UUIDField()
 
 
 class RefreshInput(serializers.Serializer):
@@ -67,6 +77,7 @@ class MemberOutput(serializers.Serializer):
     full_name = serializers.CharField(allow_blank=True)
     email = serializers.EmailField(allow_null=True)
     signed_in_with_google = serializers.BooleanField()
+    signed_in_with_apple = serializers.BooleanField()
     profile_complete = serializers.BooleanField()
     membership_status = serializers.CharField()
 
@@ -128,6 +139,17 @@ class GooglePendingOutput(serializers.Serializer):
 
 
 class GoogleOutput(TokenOutput):
+    status = serializers.ChoiceField(choices=["authenticated"])
+
+
+class ApplePendingOutput(serializers.Serializer):
+    status = serializers.ChoiceField(choices=["needsPhoneLink"])
+    apple_session_id = serializers.UUIDField(required=False)
+    email = serializers.EmailField(required=False)
+    full_name = serializers.CharField(required=False)
+
+
+class AppleOutput(TokenOutput):
     status = serializers.ChoiceField(choices=["authenticated"])
 
 

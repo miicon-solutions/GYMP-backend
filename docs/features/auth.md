@@ -1,6 +1,6 @@
 # Auth
 
-Member OTP / Google sign-in, token refresh/logout, and staff TOTP MFA.
+Member OTP / Google / Apple sign-in, token refresh/logout, and staff TOTP MFA.
 
 - **OpenAPI (feature):** `/openapi/v1/auth.yaml`
 - **OpenAPI (full):** `/openapi/v1.yaml`
@@ -79,6 +79,14 @@ A new member’s `member_id` is a temporary id, `PFT-0001`, `PFT-0002`, and so o
 2. If `status: "needsPhoneLink"`, complete phone OTP then `POST /api/v1/auth/google/link-phone/`
 3. If `status: "authenticated"`, store tokens
 
+## Apple
+
+1. `POST /api/v1/auth/apple/` with `{ "id_token": "...", "full_name": "..." }` (`full_name` is optional; send it on the first Apple authorization)
+2. If `status: "needsPhoneLink"`, complete phone OTP then `POST /api/v1/auth/apple/link-phone/`
+3. If `status: "authenticated"`, store tokens
+
+Returning Apple users are matched by `apple_uid`. Hide My Email relay addresses are accepted. Apple and Google share the Firebase credential gate (`apple_sign_in` / `google_sign_in` on `GET /api/v1/public/config/`).
+
 ## Staff MFA
 
 1. `POST /api/v1/auth/admin/mfa/setup/` with phone + `setup_token`
@@ -105,4 +113,4 @@ Members never receive these fields. See the `device` feature pack for regenerate
 
 ## Related
 
-Phone change and Google link on the member profile live under the `member` feature pack.
+Phone change and Google / Apple link on the member profile live under the `member` feature pack.

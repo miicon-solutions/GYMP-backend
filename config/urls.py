@@ -382,6 +382,26 @@ api = [
         ),
     ),
     path(
+        "member/profile/link-apple/",
+        endpoint(
+            "member_link_apple",
+            response=auth_s.MemberOutput,
+            handler=lambda r, d: member.link_apple(r.user, d["id_token"], d.get("full_name", "")),
+            request=auth_s.AppleInput,
+            permission=MemberOnly,
+            examples=[
+                OpenApiExample(
+                    "Link Apple id_token",
+                    value={
+                        "id_token": "<firebase-or-apple-id-token>",
+                        "full_name": "Apple Member",
+                    },
+                    request_only=True,
+                ),
+            ],
+        ),
+    ),
+    path(
         "admin/me/device-pin/regenerate/",
         endpoint(
             "admin_me_device_pin_regenerate",

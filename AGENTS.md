@@ -76,7 +76,7 @@ core/             # shared API helpers, middleware, permissions
 
 ## Auth and providers
 
-- Members: phone OTP (sms.net.bd), or Firebase Google when `FIREBASE_CREDENTIALS_JSON` or `FIREBASE_CREDENTIALS_FILE` is set (otherwise Google sign-in is hidden); Bearer HS256 access JWT +
+- Members: phone OTP (sms.net.bd), or Firebase Google / Apple when `FIREBASE_CREDENTIALS_JSON` or `FIREBASE_CREDENTIALS_FILE` is set (otherwise Google and Apple sign-in are hidden); Bearer HS256 access JWT +
   opaque refresh rotation.
 - Staff: TOTP MFA; browser operator console uses Django sessions when provisioned
   and allows CRUD on registered models (secrets stay off forms).

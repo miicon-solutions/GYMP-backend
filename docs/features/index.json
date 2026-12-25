@@ -6,13 +6,15 @@
   "features": {
     "auth": {
       "title": "Auth",
-      "description": "OTP, Google, refresh, logout, and staff MFA.",
+      "description": "OTP, Google, Apple, refresh, logout, and staff MFA.",
       "openapi": "/openapi/v1/auth.yaml",
       "doc": "/docs/features/auth/",
       "operations": [
         "auth_admin_mfa_confirm",
         "auth_admin_mfa_setup",
         "auth_admin_unlock",
+        "auth_apple",
+        "auth_apple_link_phone",
         "auth_google",
         "auth_google_link_phone",
         "auth_login",
@@ -38,6 +40,7 @@
         "member_complete_profile",
         "member_dashboard",
         "member_gym_status",
+        "member_link_apple",
         "member_link_google",
         "member_recover_email"
       ]

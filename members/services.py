@@ -16,6 +16,7 @@ from accounts import providers
 from accounts.crypto import normalize_phone
 from accounts.models import Challenge, User
 from accounts.services import (
+    bind_apple,
     bind_google,
     check_proof,
     consume_challenge,
@@ -206,6 +207,16 @@ def link_google(user, raw):
         return bind_google(user, identity)
 
 
+def link_apple(user, raw, full_name=""):
+    owned_profile(user)
+    identity = providers.verify_apple(raw)
+    name = (full_name or identity.get("name") or "").strip()
+    with transaction.atomic():
+        user = User.objects.select_for_update().get(pk=user.pk)
+        lock_key("apple:" + identity["uid"])
+        return bind_apple(user, {**identity, "name": name})
+
+
 def admin_link_phone(actor, profile, data):
     require_admin(actor)
     otp = consume_challenge(
@@ -356,8 +367,8 @@ def recover_email(user):
     owned_profile(user)
     with transaction.atomic():
         p = MemberProfile.objects.select_for_update().get(user=user)
-        if not user.firebase_uid or not user.email:
-            raise PermissionDenied("Link your Google account to use email recovery.")
+        if not user.email or not (user.firebase_uid or user.apple_uid):
+            raise PermissionDenied("Link your Google or Apple account to use email recovery.")
         now = timezone.now()
         if p.recovery_sent_at and now < p.recovery_sent_at + timedelta(minutes=1):
             raise Throttled(wait=60)

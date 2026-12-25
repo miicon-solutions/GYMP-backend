@@ -168,6 +168,35 @@ def test_firebase_rejects_other_providers_unverified_and_incomplete(identity, se
             providers.verify_google("id-token")
 
 
+def test_firebase_apple_accepts_uid_without_email(settings):
+    settings.FIREBASE_CREDENTIALS_FILE = "/not-read.json"
+    identity = {
+        "uid": "apple-u",
+        "firebase": {"sign_in_provider": "apple.com"},
+    }
+    with (
+        patch("accounts.providers.firebase_app"),
+        patch("firebase_admin.auth.verify_id_token", return_value=identity),
+    ):
+        assert providers.verify_apple("id-token") == identity
+
+
+def test_firebase_apple_rejects_google_provider(settings):
+    settings.FIREBASE_CREDENTIALS_FILE = "/not-read.json"
+    identity = {
+        "uid": "u",
+        "email": "a@example.com",
+        "email_verified": True,
+        "firebase": {"sign_in_provider": "google.com"},
+    }
+    with (
+        patch("accounts.providers.firebase_app"),
+        patch("firebase_admin.auth.verify_id_token", return_value=identity),
+    ):
+        with pytest.raises(AuthenticationFailed):
+            providers.verify_apple("id-token")
+
+
 def test_firebase_verifies_revocation(settings):
     settings.FIREBASE_CREDENTIALS_FILE = "/not-read.json"
     identity = {

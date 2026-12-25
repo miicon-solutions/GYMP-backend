@@ -13,7 +13,14 @@ from django.core.management.base import CommandError
 from django.db import transaction
 from django.utils import timezone
 
-from accounts.models import Challenge, GoogleLinkSession, RefreshSession, StaffProfile, User
+from accounts.models import (
+    AppleLinkSession,
+    Challenge,
+    GoogleLinkSession,
+    RefreshSession,
+    StaffProfile,
+    User,
+)
 from accounts.services import begin_mfa
 from members.models import MemberProfile
 
@@ -65,6 +72,8 @@ def _clear_auth_rows(user: User):
     Challenge.objects.filter(phone_e164=user.phone_e164).delete()
     if user.firebase_uid:
         GoogleLinkSession.objects.filter(firebase_uid=user.firebase_uid).delete()
+    if user.apple_uid:
+        AppleLinkSession.objects.filter(apple_uid=user.apple_uid).delete()
 
 
 def _ensure_browser_access(user: User) -> None:
@@ -99,6 +108,7 @@ def _create_staff_profile(user: User) -> SeedSuperResult:
     if not user.full_name:
         user.full_name = SEED_SUPER_NAME
     user.firebase_uid = None
+    user.apple_uid = None
     _ensure_browser_access(user)
     StaffProfile.objects.create(user=user, short_id=SEED_SUPER_SHORT_ID)
     setup = begin_mfa(user)

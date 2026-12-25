@@ -25,6 +25,7 @@ from accounts.crypto import (
 )
 from accounts.identifiers import next_display
 from accounts.models import (
+    AppleLinkSession,
     Challenge,
     GoogleLinkSession,
     RateBucket,
@@ -78,6 +79,7 @@ def member_data(user):
         "full_name": user.full_name,
         "email": user.email or None,
         "signed_in_with_google": bool(user.firebase_uid),
+        "signed_in_with_apple": bool(user.apple_uid),
         "profile_complete": p.profile_complete,
         "membership_status": p.membership_status,
     }
@@ -319,7 +321,8 @@ def verify_otp(data, actor):
 
 
 def public_config():
-    return {"google_sign_in": providers.google_sign_in_enabled()}
+    enabled = providers.google_sign_in_enabled()
+    return {"google_sign_in": enabled, "apple_sign_in": enabled}
 
 
 def google_login(raw):
@@ -378,6 +381,74 @@ def link_google_phone(data):
         user = User.objects.filter(phone_e164=otp.phone_e164).first() or new_member(otp.phone_e164)
         bind_google(
             user, {"uid": pending.firebase_uid, "email": pending.email, "name": pending.full_name}
+        )
+        pending.consumed_at = timezone.now()
+        pending.save()
+        return issue_tokens(user)
+
+
+def apple_login(raw, full_name=""):
+    identity = providers.verify_apple(raw)
+    user = User.objects.filter(apple_uid=identity["uid"], role="member").first()
+    if user:
+        return {"status": "authenticated", **issue_tokens(user)}
+    email = (identity.get("email") or "").strip().lower()
+    if not email:
+        raise AuthenticationFailed("Apple sign-in failed. Try again.")
+    if User.objects.filter(email__iexact=email).exists():
+        raise Conflict("Sign in with your phone to link Apple.")
+    name = (full_name or identity.get("name") or "").strip()
+    row = AppleLinkSession.objects.create(
+        apple_uid=identity["uid"],
+        email=email,
+        full_name=name,
+        expires_at=timezone.now() + timedelta(seconds=settings.GOOGLE_LINK_TTL_SEC),
+    )
+    return {
+        "status": "needsPhoneLink",
+        "apple_session_id": str(row.pk),
+        "email": row.email,
+        "full_name": row.full_name,
+    }
+
+
+def bind_apple(user, identity):
+    if user.role != "member":
+        raise PermissionDenied()
+    if user.apple_uid and user.apple_uid != identity["uid"]:
+        raise Conflict("A different Apple account is already linked.")
+    email = (identity.get("email") or "").strip().lower()
+    if User.objects.exclude(pk=user.pk).filter(apple_uid=identity["uid"]).exists():
+        raise Conflict("Apple account is already linked.")
+    if email and User.objects.exclude(pk=user.pk).filter(email__iexact=email).exists():
+        raise Conflict("Apple account is already linked.")
+    user.apple_uid = identity["uid"]
+    if email and not user.email:
+        user.email = email
+    if not user.full_name:
+        user.full_name = identity.get("name", "")
+    user.save()
+    return member_data(user)
+
+
+def link_apple_phone(data):
+    if not providers.apple_sign_in_enabled():
+        raise NotFound("Apple sign-in is not available.")
+    pending = AppleLinkSession.objects.filter(
+        pk=data["apple_session_id"], consumed_at=None, expires_at__gt=timezone.now()
+    ).first()
+    if not pending:
+        raise ValidationError({"apple_session_id": "Sign in with Apple again."})
+    otp = consume_challenge(data["otp_session_id"], data["code"], ["onboarding"])
+    with transaction.atomic():
+        pending = AppleLinkSession.objects.select_for_update().get(pk=pending.pk)
+        if pending.consumed_at or pending.expires_at <= timezone.now():
+            raise ValidationError({"apple_session_id": "Sign in with Apple again."})
+        lock_key("phone:" + otp.phone_e164)
+        lock_key("apple:" + pending.apple_uid)
+        user = User.objects.filter(phone_e164=otp.phone_e164).first() or new_member(otp.phone_e164)
+        bind_apple(
+            user, {"uid": pending.apple_uid, "email": pending.email, "name": pending.full_name}
         )
         pending.consumed_at = timezone.now()
         pending.save()

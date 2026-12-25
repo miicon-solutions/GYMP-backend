@@ -31,9 +31,7 @@ def mirror_sms_allowed(phone: str) -> bool:
         return True
     from members.models import MemberProfile
 
-    return MemberProfile.objects.filter(
-        member_id__in=member_ids, user__phone_e164=phone
-    ).exists()
+    return MemberProfile.objects.filter(member_id__in=member_ids, user__phone_e164=phone).exists()
 
 
 def mirror_push_allowed(user) -> bool:
@@ -103,18 +101,23 @@ def firebase_app():
     return firebase_admin.initialize_app(credentials.Certificate(path), name="gyma")
 
 
-def verify_google(raw):
+def apple_sign_in_enabled():
+    return google_sign_in_enabled()
+
+
+def _verify_firebase_token(raw, *, provider, unavailable, failed, require_email):
     from firebase_admin import auth
 
     if not google_sign_in_enabled():
-        raise NotFound("Google sign-in is not available.")
+        raise NotFound(unavailable)
     try:
         result = auth.verify_id_token(raw, app=firebase_app(), check_revoked=True)
+        email = result.get("email")
         if (
-            result.get("firebase", {}).get("sign_in_provider") != "google.com"
-            or not result.get("email_verified")
-            or not result.get("email")
+            result.get("firebase", {}).get("sign_in_provider") != provider
             or not result.get("uid")
+            or (require_email and (not result.get("email_verified") or not email))
+            or (email and not result.get("email_verified"))
         ):
             raise ValueError
         return result
@@ -124,6 +127,26 @@ def verify_google(raw):
         auth.RevokedIdTokenError,
         auth.UserDisabledError,
     ) as exc:
-        raise AuthenticationFailed("Google sign-in failed. Try again.") from exc
+        raise AuthenticationFailed(failed) from exc
     except Exception as exc:
-        raise BadGateway("Google sign-in is unavailable. Try again.") from exc
+        raise BadGateway(unavailable.replace("not available.", "unavailable. Try again.")) from exc
+
+
+def verify_google(raw):
+    return _verify_firebase_token(
+        raw,
+        provider="google.com",
+        unavailable="Google sign-in is not available.",
+        failed="Google sign-in failed. Try again.",
+        require_email=True,
+    )
+
+
+def verify_apple(raw):
+    return _verify_firebase_token(
+        raw,
+        provider="apple.com",
+        unavailable="Apple sign-in is not available.",
+        failed="Apple sign-in failed. Try again.",
+        require_email=False,
+    )

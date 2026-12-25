@@ -50,4 +50,5 @@ finger is removed they hide again. Rotate via
 
 - Membership stays `none` / `pending_payment` until cash accept or verified online payment.
 - Phone change uses OTP proofs from the `auth` pack, then `POST …/profile/phone/change/`.
+- Phone-first members can link Google with `POST /api/v1/member/profile/link-google/` or Apple with `POST /api/v1/member/profile/link-apple/`.
 - Member plans listing is tagged `plans`; payments/cash-requests are tagged `payments`.

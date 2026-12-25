@@ -3,7 +3,7 @@
 openapi: 3.0.3
 info:
   title: GYMP API
-  version: 1.0.21
+  version: 1.0.24
   description: GYMP membership platform API. Use feature packs at `/docs/features/{feature}/`
     or filtered OpenAPI at `/openapi/v1/{feature}.yaml` to wire one feature at a time.
 paths:
@@ -3210,6 +3210,75 @@ paths:
               schema:
                 $ref: '#/components/schemas/TokenOutput'
           description: ''
+  /api/v1/auth/apple/:
+    post:
+      operationId: auth_apple
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppleInput'
+            examples:
+              AppleIdToken:
+                value:
+                  id_token: <firebase-or-apple-id-token>
+                  full_name: Apple Member
+                summary: Apple id_token
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AppleInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AppleInput'
+        required: true
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppleSignIn'
+          description: ''
+  /api/v1/auth/apple/link-phone/:
+    post:
+      operationId: auth_apple_link_phone
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppleLinkInput'
+            examples:
+              LinkAppleAfterPhoneOTP:
+                value:
+                  otp_session_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                  code: '000000'
+                  apple_session_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                summary: Link Apple after phone OTP
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AppleLinkInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AppleLinkInput'
+        required: true
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenOutput'
+          description: ''
   /api/v1/auth/google/:
     post:
       operationId: auth_google
@@ -3430,6 +3499,7 @@ paths:
                       full_name: ''
                       email: null
                       signed_in_with_google: false
+                      signed_in_with_apple: false
                       profile_complete: false
                       membership_status: none
           description: ''
@@ -3479,6 +3549,7 @@ paths:
                       full_name: ''
                       email: null
                       signed_in_with_google: false
+                      signed_in_with_apple: false
                       profile_complete: false
                       membership_status: none
           description: ''
@@ -5242,6 +5313,7 @@ paths:
                     full_name: Rahim Uddin
                     email: null
                     signed_in_with_google: false
+                    signed_in_with_apple: false
                     profile_complete: true
                     membership_status: active
                     emergency_name: Karim Uddin
@@ -5290,6 +5362,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProfileOutput'
+          description: ''
+  /api/v1/member/profile/link-apple/:
+    post:
+      operationId: member_link_apple
+      tags:
+      - member
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppleInput'
+            examples:
+              LinkAppleIdToken:
+                value:
+                  id_token: <firebase-or-apple-id-token>
+                  full_name: Apple Member
+                summary: Link Apple id_token
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AppleInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AppleInput'
+        required: true
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberOutput'
           description: ''
   /api/v1/member/profile/link-google/:
     post:
@@ -8297,6 +8402,8 @@ components:
           nullable: true
         signed_in_with_google:
           type: boolean
+        signed_in_with_apple:
+          type: boolean
         profile_complete:
           type: boolean
         membership_status:
@@ -8368,6 +8475,7 @@ components:
       - photo_url
       - plan
       - profile_complete
+      - signed_in_with_apple
       - signed_in_with_google
     AdminMemberOutput:
       type: object
@@ -8387,6 +8495,8 @@ components:
           nullable: true
         signed_in_with_google:
           type: boolean
+        signed_in_with_apple:
+          type: boolean
         profile_complete:
           type: boolean
         membership_status:
@@ -8458,6 +8568,7 @@ components:
       - photo_url
       - plan
       - profile_complete
+      - signed_in_with_apple
       - signed_in_with_google
     AnalyticsOutput:
       type: object
@@ -8602,6 +8713,87 @@ components:
       - photo_url
       - weight
       - weight_kg
+    AppleInput:
+      type: object
+      properties:
+        id_token:
+          type: string
+          maxLength: 12000
+        full_name:
+          type: string
+          maxLength: 200
+      required:
+      - id_token
+    AppleLinkInput:
+      type: object
+      properties:
+        otp_session_id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          pattern: ^[0-9]{6}$
+        apple_session_id:
+          type: string
+          format: uuid
+      required:
+      - apple_session_id
+      - code
+      - otp_session_id
+    AppleOutput:
+      type: object
+      properties:
+        access_token:
+          type: string
+        refresh_token:
+          type: string
+        token_type:
+          type: string
+        expires_in_sec:
+          type: integer
+        member:
+          $ref: '#/components/schemas/MemberOutput'
+        staff:
+          $ref: '#/components/schemas/StaffOutput'
+        status:
+          enum:
+          - authenticated
+          type: string
+          description: '* `authenticated` - authenticated'
+          x-spec-enum-id: b97a7efe7abcbb23
+      required:
+      - access_token
+      - expires_in_sec
+      - refresh_token
+      - status
+      - token_type
+    ApplePendingOutput:
+      type: object
+      properties:
+        status:
+          enum:
+          - needsPhoneLink
+          type: string
+          description: '* `needsPhoneLink` - needsPhoneLink'
+          x-spec-enum-id: 87b55c58e5d73f7b
+        apple_session_id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        full_name:
+          type: string
+      required:
+      - status
+    AppleSignIn:
+      oneOf:
+      - $ref: '#/components/schemas/ApplePendingOutput'
+      - $ref: '#/components/schemas/AppleOutput'
+      discriminator:
+        propertyName: status
+        mapping:
+          null: '#/components/schemas/AppleOutput'
     Article:
       type: object
       properties:
@@ -11503,6 +11695,8 @@ components:
           nullable: true
         signed_in_with_google:
           type: boolean
+        signed_in_with_apple:
+          type: boolean
         profile_complete:
           type: boolean
         membership_status:
@@ -11515,6 +11709,7 @@ components:
       - membership_status
       - phone_e164
       - profile_complete
+      - signed_in_with_apple
       - signed_in_with_google
     MemberSessionAdjustInput:
       type: object
@@ -13915,6 +14110,8 @@ components:
           nullable: true
         signed_in_with_google:
           type: boolean
+        signed_in_with_apple:
+          type: boolean
         profile_complete:
           type: boolean
         membership_status:
@@ -13968,6 +14165,7 @@ components:
       - phone_e164
       - photo_url
       - profile_complete
+      - signed_in_with_apple
       - signed_in_with_google
     ProofInput:
       type: object
@@ -13996,7 +14194,10 @@ components:
       properties:
         google_sign_in:
           type: boolean
+        apple_sign_in:
+          type: boolean
       required:
+      - apple_sign_in
       - google_sign_in
     ReceiptURL:
       type: object
@@ -15788,7 +15989,7 @@ components:
       bearerFormat: JWT
 tags:
 - name: auth
-  description: OTP, Google, refresh, logout, and staff MFA.
+  description: OTP, Google, Apple, refresh, logout, and staff MFA.
 - name: member
   description: Member profile, photo, dashboard, and gym status.
 - name: admin-members
