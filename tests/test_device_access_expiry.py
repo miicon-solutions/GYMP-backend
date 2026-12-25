@@ -11,7 +11,7 @@ from rest_framework.exceptions import PermissionDenied
 
 from attendance.services import record_checkin
 from biometrics.crypto import encrypt_bytes, sha256_hex
-from biometrics.models import BridgeDeviceJob, MemberBiometricTemplate
+from biometrics.models import BridgeDeviceJob, FingerprintDevice, MemberBiometricTemplate
 from biometrics.services import (
     reconcile_device_access,
     restore_member_device_access,
@@ -137,6 +137,69 @@ def test_reconcile_flips_past_due_then_revokes(member, plan):
         kind=BridgeDeviceJob.KIND_REVOKE_ACCESS,
         payload__user_id=profile.device_keypad_id,
     ).exists()
+
+
+def _heartbeat_device(*, bridge_device_id: str, name: str, ip: str) -> FingerprintDevice:
+    return FingerprintDevice.objects.create(
+        name=name,
+        lan_ip=ip,
+        port=4370,
+        serial=f"SN-{bridge_device_id}",
+        bridge_device_id=bridge_device_id,
+        is_active=True,
+        scanner_online=True,
+        last_seen_at=timezone.now(),
+        sync_templates=True,
+        fp_version=10,
+    )
+
+
+def test_revoke_fans_out_to_both_active_devices(member):
+    profile = member.member_profile
+    _seed_template(profile)
+    profile.fingerprint_status = "ready"
+    profile.save(update_fields=["fingerprint_status", "updated_at"])
+    f19 = _heartbeat_device(bridge_device_id="dev-f19", name="F19/ID", ip="192.168.0.202")
+    sense = _heartbeat_device(
+        bridge_device_id="dev-sense", name="SenseFace 2A", ip="192.168.0.201"
+    )
+
+    out = revoke_member_device_access(profile, wait=False)
+    assert out["revoked"] is True
+    jobs = list(
+        BridgeDeviceJob.objects.filter(
+            kind=BridgeDeviceJob.KIND_REVOKE_ACCESS,
+            payload__user_id=profile.device_keypad_id,
+        )
+    )
+    device_ids = {job.bridge_device_id for job in jobs}
+    assert device_ids == {f19.bridge_device_id, sense.bridge_device_id}
+    assert all(job.payload.get("device_id") == job.bridge_device_id for job in jobs)
+
+
+def test_reconcile_expiry_revokes_both_devices(member, plan):
+    profile = member.member_profile
+    today = timezone.localdate()
+    profile.membership_status = "active"
+    profile.plan = plan
+    profile.expires_on = today - timedelta(days=1)
+    profile.fingerprint_status = "ready"
+    profile.save()
+    _seed_template(profile)
+    _heartbeat_device(bridge_device_id="dev-f19", name="F19/ID", ip="192.168.0.202")
+    _heartbeat_device(bridge_device_id="dev-sense", name="SenseFace 2A", ip="192.168.0.201")
+
+    result = reconcile_device_access(today=today)
+    profile.refresh_from_db()
+    assert profile.membership_status == "expired"
+    assert result["revoked"] == 1
+    device_ids = set(
+        BridgeDeviceJob.objects.filter(
+            kind=BridgeDeviceJob.KIND_REVOKE_ACCESS,
+            payload__user_id=profile.device_keypad_id,
+        ).values_list("bridge_device_id", flat=True)
+    )
+    assert device_ids == {"dev-f19", "dev-sense"}
 
 
 def test_revoke_skips_duplicate_open_job(member):

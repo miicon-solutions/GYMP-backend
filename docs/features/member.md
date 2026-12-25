@@ -14,6 +14,8 @@ Authenticated member profile, photo, dashboard, and gym status.
 4. Dashboard: `GET /api/v1/member/dashboard/`
    - Includes `activated_on` (Dhaka date of first paid activation) when status is
      `active` / `expired`, for calendar lower-bound in the member app.
+   - Includes `members_inside`: how many members are currently in the gym
+     (checked in and not checked out). Staff visits are excluded.
 5. Gym status: `GET /api/v1/member/gym-status/`
 
 ### Sample — complete profile
@@ -38,7 +40,9 @@ Member self-profile **never** returns `device_keypad_id` / `device_pin`, and
 `POST /api/v1/member/device-pin/regenerate/` is rejected.
 
 Admin member detail (`GET /api/v1/admin/members/{id}/`) includes keypad id + PIN
-when provisioned (after fingerprint enroll). Rotate via
+only while a fingerprint is enrolled. Failed or unfinished capture can assign
+them internally, and they stay hidden until a template is stored. After the last
+finger is removed they hide again. Rotate via
 `POST /api/v1/admin/members/{id}/device-pin/regenerate/`. Each PIN is
 **single-use** — password unlock auto-rotates it (see `device` pack).
 
@@ -46,4 +50,5 @@ when provisioned (after fingerprint enroll). Rotate via
 
 - Membership stays `none` / `pending_payment` until cash accept or verified online payment.
 - Phone change uses OTP proofs from the `auth` pack, then `POST …/profile/phone/change/`.
+- Phone-first members can link Google with `POST /api/v1/member/profile/link-google/` or Apple with `POST /api/v1/member/profile/link-apple/`.
 - Member plans listing is tagged `plans`; payments/cash-requests are tagged `payments`.

@@ -13,6 +13,7 @@ class DeviceStatusOutput(serializers.Serializer):
     message = serializers.CharField(allow_blank=True)
     last_seen_at = serializers.DateTimeField(allow_null=True, required=False)
     heartbeat_age_sec = serializers.IntegerField(allow_null=True, required=False)
+    devices = serializers.ListField(child=serializers.DictField(), required=False)
 
 
 class BridgePingOutput(serializers.Serializer):
@@ -58,15 +59,36 @@ class EnrollPrepareOutput(serializers.Serializer):
     finger_id = serializers.IntegerField(required=False)
     stored = serializers.IntegerField(required=False)
     fingerprint_status = serializers.CharField(required=False)
-    finger_indexes = serializers.ListField(
-        child=serializers.IntegerField(), required=False
-    )
+    finger_indexes = serializers.ListField(child=serializers.IntegerField(), required=False)
 
 
 class EnrollInteractiveInput(serializers.Serializer):
     finger_id = serializers.IntegerField(min_value=0, max_value=9)
     pin = serializers.CharField(required=False, allow_blank=True, max_length=16)
     device_id = serializers.CharField(required=False, allow_blank=True)
+    defer_sync = serializers.BooleanField(required=False, default=False)
+
+
+class FingerprintSyncInput(serializers.Serializer):
+    device_id = serializers.CharField(required=False, allow_blank=True)
+    source_device_id = serializers.CharField(required=False, allow_blank=True)
+
+
+class FingerprintSyncOutput(serializers.Serializer):
+    fingerprint_status = serializers.CharField()
+    finger_indexes = serializers.ListField(child=serializers.IntegerField())
+    source_device_id = serializers.CharField(required=False, allow_blank=True)
+    sync_results = serializers.ListField(child=serializers.DictField())
+
+
+class FingerprintDeleteInput(serializers.Serializer):
+    device_id = serializers.CharField(required=False, allow_blank=True)
+    defer_fanout = serializers.BooleanField(required=False, default=False)
+
+
+class FingerprintDeleteSyncInput(serializers.Serializer):
+    finger_id = serializers.IntegerField(min_value=0, max_value=9)
+    source_device_id = serializers.CharField(required=False, allow_blank=True)
 
 
 class EnrollInteractiveOutput(serializers.Serializer):
@@ -75,11 +97,14 @@ class EnrollInteractiveOutput(serializers.Serializer):
     stored = serializers.IntegerField()
     fingerprint_status = serializers.CharField()
     finger_indexes = serializers.ListField(child=serializers.IntegerField())
+    source_device_id = serializers.CharField(required=False, allow_blank=True)
+    sync_results = serializers.ListField(child=serializers.DictField(), required=False)
 
 
 class MemberTemplatesOutput(serializers.Serializer):
     finger_indexes = serializers.ListField(child=serializers.IntegerField())
     fingerprint_status = serializers.CharField()
+    sync_results = serializers.ListField(child=serializers.DictField(), required=False)
 
 
 # Staff vault uses the same wire shape as member templates / enroll.
@@ -92,9 +117,7 @@ class VaultSyncOutput(serializers.Serializer):
     pushed = serializers.BooleanField(required=False)
     template_count = serializers.IntegerField(required=False)
     fingerprint_status = serializers.CharField(required=False)
-    finger_indexes = serializers.ListField(
-        child=serializers.IntegerField(), required=False
-    )
+    finger_indexes = serializers.ListField(child=serializers.IntegerField(), required=False)
 
 
 class VaultMemberOutput(serializers.Serializer):
@@ -137,6 +160,8 @@ class BridgeHeartbeatInput(serializers.Serializer):
     user_count = serializers.IntegerField(required=False, min_value=0, default=0)
     ip = serializers.CharField(required=False, allow_blank=True)
     port = serializers.IntegerField(required=False, min_value=1, max_value=65535, default=4370)
+    fp_version = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+    pin_width = serializers.IntegerField(required=False, allow_null=True, min_value=1)
 
 
 class BridgeHeartbeatOutput(serializers.Serializer):
@@ -178,6 +203,21 @@ class BridgeJobCompleteOutput(serializers.Serializer):
     status = serializers.CharField()
 
 
+class BridgeJobStatusOutput(serializers.Serializer):
+    id = serializers.UUIDField()
+    kind = serializers.CharField()
+    status = serializers.CharField()
+    error = serializers.CharField(required=False, allow_blank=True)
+
+
+class EnrollCancelInput(serializers.Serializer):
+    device_id = serializers.CharField(required=False, allow_blank=True)
+
+
+class EnrollCancelOutput(serializers.Serializer):
+    cancelled = serializers.IntegerField()
+
+
 class VaultExportInput(serializers.Serializer):
     bridge_device_id = serializers.CharField(required=False, allow_blank=True)
     member_ids = serializers.ListField(
@@ -215,3 +255,85 @@ class VaultSyncAckOutput(serializers.Serializer):
     ok = serializers.BooleanField()
     synced_members = serializers.IntegerField()
     synced_staff = serializers.IntegerField()
+
+
+class DeviceRegistryOutput(serializers.Serializer):
+    id = serializers.CharField()
+    bridge_device_id = serializers.CharField(allow_blank=True)
+    online = serializers.BooleanField()
+    bridge_ok = serializers.BooleanField()
+    name = serializers.CharField(allow_blank=True)
+    serial = serializers.CharField(allow_blank=True)
+    firmware = serializers.CharField(allow_blank=True)
+    user_count = serializers.IntegerField()
+    ip = serializers.CharField(allow_blank=True)
+    port = serializers.IntegerField()
+    attendance_role = serializers.CharField()
+    sync_templates = serializers.BooleanField()
+    fp_version = serializers.IntegerField(allow_null=True, required=False)
+    pin_width = serializers.IntegerField(allow_null=True, required=False)
+    pending_sync_count = serializers.IntegerField(required=False)
+    rejected_sync_count = serializers.IntegerField(required=False)
+    last_seen_at = serializers.DateTimeField(allow_null=True, required=False)
+    heartbeat_age_sec = serializers.IntegerField(allow_null=True, required=False)
+    message = serializers.CharField(allow_blank=True, required=False)
+
+
+class DeviceRegistryListOutput(serializers.Serializer):
+    count = serializers.IntegerField()
+    devices = DeviceRegistryOutput(many=True)
+
+
+class DeviceRegistryPatchInput(serializers.Serializer):
+    attendance_role = serializers.ChoiceField(
+        choices=["check_in", "check_out", "both"], required=False
+    )
+    sync_templates = serializers.BooleanField(required=False)
+
+
+class DeviceUserCompareRow(serializers.Serializer):
+    user_id = serializers.CharField()
+    name = serializers.CharField(allow_blank=True)
+    kind = serializers.ChoiceField(choices=["member", "staff", "unknown"])
+    presence = serializers.ChoiceField(choices=["both", "server_only", "device_only"])
+    subject_id = serializers.CharField(allow_blank=True, required=False)
+    fingerprint_status = serializers.CharField(allow_blank=True, required=False)
+    sync_status = serializers.CharField(allow_blank=True, required=False)
+    on_device = serializers.BooleanField()
+
+
+class DeviceUsersDeleteInput(serializers.Serializer):
+    scope = serializers.ChoiceField(choices=["both", "server", "device"], default="both")
+
+
+class DeviceUserDeleteInput(serializers.Serializer):
+    user_id = serializers.CharField()
+    scope = serializers.ChoiceField(choices=["both", "server", "device"], default="both")
+
+
+class DeviceUsersDeleteAllDeviceResult(serializers.Serializer):
+    device_id = serializers.CharField()
+    name = serializers.CharField(allow_blank=True)
+    ok = serializers.BooleanField()
+    deleted = serializers.IntegerField(required=False)
+    error = serializers.CharField(allow_blank=True, required=False)
+
+
+class DeviceUsersDeleteAllOutput(serializers.Serializer):
+    ok = serializers.BooleanField()
+    scope = serializers.CharField()
+    members_cleared = serializers.IntegerField()
+    staff_cleared = serializers.IntegerField()
+    devices = DeviceUsersDeleteAllDeviceResult(many=True)
+    user_id = serializers.CharField(required=False)
+
+
+class DeviceUsersCompareOutput(serializers.Serializer):
+    device_id = serializers.CharField()
+    bridge_device_id = serializers.CharField(allow_blank=True)
+    device_name = serializers.CharField(allow_blank=True)
+    online = serializers.BooleanField()
+    device_unavailable = serializers.BooleanField()
+    detail = serializers.CharField(allow_blank=True, required=False)
+    count = serializers.IntegerField()
+    users = DeviceUserCompareRow(many=True)

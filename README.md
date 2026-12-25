@@ -58,6 +58,23 @@ uv run python manage.py runserver 0.0.0.0:8080
 
 For local Python, replace `host.docker.internal` with `localhost` in `DATABASE_URL`, using the PostgreSQL container's published port. Compose passes your configured URL through unchanged. If your rootless Docker/network setup does not expose the database to host processes, run commands through `docker compose exec api` and use the container test workflow below.
 
+## Local prod-data mirror
+
+Keep `DATABASE_URL` on localhost `gyma_django`. Put the production connection string in `PROD_DATABASE_URL` only. Do not run the API, `migrate`, or `seed_dev` against production.
+
+Match the local Postgres major version and `pg_dump`/`pg_restore` to production before the first dump. Production currently runs PostgreSQL 18, so the mirror database should listen on a free local port such as `55432` if PostgreSQL 14 is already bound to `5432`.
+
+```bash
+# Refresh the cached snapshot when you want newer production data.
+make dump-prod
+# Recreate local gyma_django from that dump, migrate, then start the API.
+make run-mirror
+```
+
+`make run-mirror` restores the cached dump on every start and skips `seed_dev`. `make run` stays the normal local server and does not restore. Dump files live under `data/dumps/` and are gitignored.
+
+Copied rows keep production ciphertext. Set local `TOTP_ENCRYPTION_KEY` and `BIOMETRIC_ENCRYPTION_KEY` to the production values or staff unlock and vault decrypt fail. For mirror runs, set `MIRROR_NOTIFY_MEMBER_ID=PF-0005` so SMS and FCM go only to that member.
+
 ## Seed scripts
 
 None of these commands call SMS, Firebase, SSLCommerz, or object storage. Repeat a command safely: plans and gym hours are filled only when that row is missing, and fitness rows refresh the predefined catalog in place. Nothing here deletes members, payments, or an admin you created with `bootstrap_admin`.
@@ -192,8 +209,8 @@ The local default `OTP_DEV_BYPASS=true` skips **OTP** SMS only and accepts `0000
 
 App Review can use one unused member phone without SMS. Set both `APP_REVIEW_PHONE` (`+8801XXXXXXXXX`) and `APP_REVIEW_OTP` (6 digits) in Infisical/prod, or leave both empty to disable. That phone's **onboarding** OTP is the fixed code; SMS is not sent. Every other phone still gets a random SMS OTP. Phone-change and Google-link OTPs stay on real SMS. `dev_bypass` stays false. Do not reuse local `000000` or the seed staff number `+8801700000000`.
 
-- **Firebase:** optional. Powers Google sign-in and FCM push. Leave both `FIREBASE_CREDENTIALS_FILE` and `FIREBASE_CREDENTIALS_JSON` empty to run without them; `GET /api/v1/public/config/` then returns `google_sign_in: false`, and the Google routes respond 404. Locally, set `FIREBASE_CREDENTIALS_FILE` to a readable service-account JSON path. In Infisical/prod, set `FIREBASE_CREDENTIALS_JSON` to the full service-account JSON string (preferred when both are set — Infisical injects env vars, not files). Only verified Google-provider ID tokens are accepted, with revocation checking. Production does not require Firebase.
-- **SMS:** set `SMS_NET_BD_API_KEY` and optionally `SMS_NET_BD_SENDER_ID`. Requests use sms.net.bd's form API with a 10-second timeout.
+- **Firebase:** optional. Powers Google / Apple sign-in and FCM push. Leave both `FIREBASE_CREDENTIALS_FILE` and `FIREBASE_CREDENTIALS_JSON` empty to run without them; `GET /api/v1/public/config/` then returns `google_sign_in: false` and `apple_sign_in: false`, and the Google / Apple routes respond 404. Locally, set `FIREBASE_CREDENTIALS_FILE` to a readable service-account JSON path. In Infisical/prod, set `FIREBASE_CREDENTIALS_JSON` to the full service-account JSON string (preferred when both are set — Infisical injects env vars, not files). Only verified Google-provider or Apple-provider ID tokens are accepted, with revocation checking. Production does not require Firebase.
+- **SMS:** set `SMS_NET_BD_API_KEY` and optionally `SMS_NET_BD_SENDER_ID`. Requests use sms.net.bd's form API with a 10-second timeout. Locally, `MIRROR_NOTIFY_MEMBER_ID` (for example `PF-0005` or `PF-0005,000000001`) skips SMS and FCM for every other member and all staff.
 - **SSLCommerz:** optional. Leave `SSLCOMMERZ_STORE_ID` and `SSLCOMMERZ_STORE_PASSWD` empty to run without online checkout; production does not require them, and checkout then returns that the payment gateway is not configured. Cash collection still works. To enable it, set the store ID/password and `PUBLIC_BASE_URL`. Sandbox is enabled outside production by default. Register `{PUBLIC_BASE_URL}/api/v1/webhooks/sslcommerz/ipn/` with the provider. Both hosted checkout and Flutter SDK checkout (`checkout: "sdk"`) are supported. Credentials stay on the server.
 - **Attendance:** optional. Leave `ATTENDANCE_DEVICE_KEY` empty to run without the scanner bridge; production does not require it, and device or bridge calls then get "Device access denied." Set the same private value here and on zkteco-bridge; those requests send it in `X-Device-Key`.
 - **Encryption:** keep `TOTP_ENCRYPTION_KEY` private and stable. It accepts 32 raw bytes, 64 hex characters, or base64 encoding of 32 bytes. Losing/changing it prevents decrypting existing authenticator seeds.

@@ -1,4 +1,5 @@
 import json
+import logging
 from functools import lru_cache
 
 import httpx
@@ -7,8 +8,44 @@ from rest_framework.exceptions import AuthenticationFailed, NotFound
 
 from core.api import BadGateway
 
+logger = logging.getLogger(__name__)
+
+
+def mirror_notify_member_ids() -> set[str]:
+    if settings.PRODUCTION:
+        return set()
+    raw = (getattr(settings, "MIRROR_NOTIFY_MEMBER_ID", "") or "").strip()
+    if not raw:
+        return set()
+    return {part.strip() for part in raw.split(",") if part.strip()}
+
+
+def mirror_notify_member_id() -> str:
+    ids = mirror_notify_member_ids()
+    return next(iter(ids), "") if len(ids) == 1 else ",".join(sorted(ids))
+
+
+def mirror_sms_allowed(phone: str) -> bool:
+    member_ids = mirror_notify_member_ids()
+    if not member_ids:
+        return True
+    from members.models import MemberProfile
+
+    return MemberProfile.objects.filter(member_id__in=member_ids, user__phone_e164=phone).exists()
+
+
+def mirror_push_allowed(user) -> bool:
+    member_ids = mirror_notify_member_ids()
+    if not member_ids:
+        return True
+    profile = getattr(user, "member_profile", None)
+    return bool(profile and profile.member_id in member_ids)
+
 
 def send_sms_message(phone, msg: str) -> None:
+    if not mirror_sms_allowed(phone):
+        logger.info("SMS skipped by mirror allowlist for …%s", str(phone)[-4:])
+        return
     if not settings.SMS_NET_BD_API_KEY:
         raise BadGateway("Text message service is unavailable.")
     form = {
@@ -64,18 +101,23 @@ def firebase_app():
     return firebase_admin.initialize_app(credentials.Certificate(path), name="gyma")
 
 
-def verify_google(raw):
+def apple_sign_in_enabled():
+    return google_sign_in_enabled()
+
+
+def _verify_firebase_token(raw, *, provider, unavailable, failed, require_email):
     from firebase_admin import auth
 
     if not google_sign_in_enabled():
-        raise NotFound("Google sign-in is not available.")
+        raise NotFound(unavailable)
     try:
         result = auth.verify_id_token(raw, app=firebase_app(), check_revoked=True)
+        email = result.get("email")
         if (
-            result.get("firebase", {}).get("sign_in_provider") != "google.com"
-            or not result.get("email_verified")
-            or not result.get("email")
+            result.get("firebase", {}).get("sign_in_provider") != provider
             or not result.get("uid")
+            or (require_email and (not result.get("email_verified") or not email))
+            or (email and not result.get("email_verified"))
         ):
             raise ValueError
         return result
@@ -85,6 +127,26 @@ def verify_google(raw):
         auth.RevokedIdTokenError,
         auth.UserDisabledError,
     ) as exc:
-        raise AuthenticationFailed("Google sign-in failed. Try again.") from exc
+        raise AuthenticationFailed(failed) from exc
     except Exception as exc:
-        raise BadGateway("Google sign-in is unavailable. Try again.") from exc
+        raise BadGateway(unavailable.replace("not available.", "unavailable. Try again.")) from exc
+
+
+def verify_google(raw):
+    return _verify_firebase_token(
+        raw,
+        provider="google.com",
+        unavailable="Google sign-in is not available.",
+        failed="Google sign-in failed. Try again.",
+        require_email=True,
+    )
+
+
+def verify_apple(raw):
+    return _verify_firebase_token(
+        raw,
+        provider="apple.com",
+        unavailable="Apple sign-in is not available.",
+        failed="Apple sign-in failed. Try again.",
+        require_email=False,
+    )

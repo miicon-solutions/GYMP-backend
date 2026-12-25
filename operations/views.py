@@ -7,7 +7,15 @@ from rest_framework.response import Response
 from accounts.identifiers import strip_member_id_prefix
 from accounts.models import User
 from biometrics import services as bio
-from core.api import StaffPermission, SuperOnly
+from biometrics.serializers import (
+    DeviceRegistryOutput,
+    DeviceRegistryPatchInput,
+    DeviceUserDeleteInput,
+    DeviceUsersCompareOutput,
+    DeviceUsersDeleteAllOutput,
+    DeviceUsersDeleteInput,
+)
+from core.api import AdminOnly, StaffPermission, SuperOnly
 from core.endpoints import query_parameters
 from operations import services
 from operations.models import Activity, Cost, Holiday
@@ -18,6 +26,8 @@ from operations.serializers import (
     DeviceControllerOutput,
     DeviceControllersOutput,
     HolidaySerializer,
+    StaffDeviceGrantsInput,
+    StaffDeviceGrantsOutput,
     StaffInput,
     StaffSerializer,
 )
@@ -312,7 +322,7 @@ class CostDetail(generics.GenericAPIView):
 class ActivityQuery(serializers.Serializer):
     q = serializers.CharField(required=False, max_length=200, allow_blank=True)
     area = serializers.ChoiceField(
-        choices=["member", "plan", "cost", "staff", "gym"], required=False
+        choices=["member", "plan", "cost", "staff", "gym", "device"], required=False
     )
     action = serializers.ChoiceField(
         choices=["create", "update", "delete", "activate", "deactivate", "archive"], required=False
@@ -377,9 +387,7 @@ class ActivityList(generics.ListAPIView):
 class HolidayList(generics.ListCreateAPIView):
     serializer_class = HolidaySerializer
     queryset = Holiday.objects.all()
-    get_permissions = _method_permissions(
-        {"GET": "gym_hours.view", "POST": "gym_hours.create"}
-    )
+    get_permissions = _method_permissions({"GET": "gym_hours.view", "POST": "gym_hours.create"})
 
     def perform_create(self, serializer):
         serializer.instance = services.save_holiday(self.request.user, serializer.validated_data)
@@ -441,4 +449,101 @@ class DeviceControllersList(generics.GenericAPIView):
         data = DeviceControllerInput(data=request.data)
         data.is_valid(raise_exception=True)
         staff = bio.device_controller_input_staff(data.validated_data["staff_id"])
-        return Response(bio.add_device_controller(request.user, staff))
+        return Response(
+            bio.add_device_controller(
+                request.user,
+                staff,
+                device_ids=data.validated_data.get("device_ids"),
+            )
+        )
+
+
+class AdminDeviceDetail(generics.GenericAPIView):
+    """Read or update one scanner's attendance role and sync flag."""
+
+    def get_permissions(self):
+        if self.request.method == "PATCH":
+            return [SuperOnly()]
+        return [AdminOnly()]
+
+    @extend_schema(responses={200: DeviceRegistryOutput})
+    def get(self, request, pk, *args, **kwargs):
+        return Response(bio._device_status_row(bio.get_device_or_404(pk)))
+
+    @extend_schema(request=DeviceRegistryPatchInput, responses={200: DeviceRegistryOutput})
+    def patch(self, request, pk, *args, **kwargs):
+        data = DeviceRegistryPatchInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        return Response(
+            bio.update_device(request.user, bio.get_device_or_404(pk), data.validated_data)
+        )
+
+
+class AdminDeviceUsersDeleteAll(generics.GenericAPIView):
+    """Delete scanner users from the server, every scanner, or both."""
+
+    permission_classes = [SuperOnly]
+
+    @extend_schema(request=DeviceUsersDeleteInput, responses={200: DeviceUsersDeleteAllOutput})
+    def post(self, request, *args, **kwargs):
+        data = DeviceUsersDeleteInput(data=request.data or {})
+        data.is_valid(raise_exception=True)
+        return Response(
+            bio.delete_all_device_users(
+                request.user, scope=data.validated_data.get("scope") or "both"
+            )
+        )
+
+
+class AdminDeviceUserDelete(generics.GenericAPIView):
+    """Delete one keypad user from server, the selected scanner, or both."""
+
+    permission_classes = [SuperOnly]
+
+    @extend_schema(request=DeviceUserDeleteInput, responses={200: DeviceUsersDeleteAllOutput})
+    def post(self, request, pk, *args, **kwargs):
+        data = DeviceUserDeleteInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        return Response(
+            bio.delete_device_user(
+                request.user,
+                pk,
+                user_id=data.validated_data["user_id"],
+                scope=data.validated_data["scope"],
+            )
+        )
+
+
+class AdminDeviceUsers(generics.GenericAPIView):
+    """Compare server roster with the live user list on one scanner."""
+
+    permission_classes = [StaffPermission("device_controllers.view")]
+
+    @extend_schema(responses={200: DeviceUsersCompareOutput, 503: DeviceUsersCompareOutput})
+    def get(self, request, pk, *args, **kwargs):
+        payload = bio.list_device_users(pk)
+        status_code = 503 if payload["device_unavailable"] else 200
+        return Response(payload, status=status_code)
+
+
+class StaffDeviceGrantsView(generics.GenericAPIView):
+    """Per-device controller grants for one staff member."""
+
+    def get_permissions(self):
+        if self.request.method == "PUT":
+            return [SuperOnly()]
+        return [StaffPermission("device_controllers.view")()]
+
+    @extend_schema(responses={200: StaffDeviceGrantsOutput})
+    def get(self, request, pk, *args, **kwargs):
+        return Response(bio.list_staff_device_grants(staff_by_id(pk)))
+
+    @extend_schema(request=StaffDeviceGrantsInput, responses={200: StaffDeviceGrantsOutput})
+    def put(self, request, pk, *args, **kwargs):
+        data = StaffDeviceGrantsInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        return Response(
+            bio.replace_staff_device_grants(
+                request.user, staff_by_id(pk), data.validated_data.get("grants") or []
+            )
+        )

@@ -26,6 +26,7 @@ def _refuse_live_database(django_db_setup, django_db_blocker):
 def test_settings(settings, tmp_path):
     settings.OTP_DEV_BYPASS = True
     settings.EMAIL_DEV_BYPASS = True
+    settings.MIRROR_NOTIFY_MEMBER_ID = ""
     settings.TOTP_ENCRYPTION_KEY = "0" * 64
     settings.MEDIA_ROOT = tmp_path
     settings.MEDIA_STORAGE = "filesystem"

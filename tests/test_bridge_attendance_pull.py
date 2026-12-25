@@ -32,6 +32,7 @@ def test_pull_once_records_member_punch(member, staff, plan, settings):
     member.member_profile.profile_complete = True
     member.member_profile.save()
     receive_cash(staff, member.member_profile, plan.pk)
+    member.member_profile.refresh_from_db()
 
     rows = [
         {
@@ -84,6 +85,7 @@ def test_pull_bridge_attendance_command(member, staff, plan, settings, capsys):
     member.member_profile.profile_complete = True
     member.member_profile.save()
     receive_cash(staff, member.member_profile, plan.pk)
+    member.member_profile.refresh_from_db()
 
     rows = [
         {

@@ -20,7 +20,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.views import APIView
 
 FEATURE_TAGS: list[dict[str, str]] = [
-    {"name": "auth", "description": "OTP, Google, refresh, logout, and staff MFA."},
+    {"name": "auth", "description": "OTP, Google, Apple, refresh, logout, and staff MFA."},
     {"name": "member", "description": "Member profile, photo, dashboard, and gym status."},
     {"name": "admin-members", "description": "Staff member CRUD, phone link, fingerprint, cash."},
     {"name": "plans", "description": "Catalog plans, offers, and public plan listing."},
@@ -28,9 +28,7 @@ FEATURE_TAGS: list[dict[str, str]] = [
     {"name": "attendance", "description": "Member calendar and device/internal check-in."},
     {
         "name": "device",
-        "description": (
-            "Device status, controllers, biometric vault, and owner keypad id / PIN."
-        ),
+        "description": ("Device status, controllers, biometric vault, and owner keypad id / PIN."),
     },
     {"name": "staff", "description": "Staff CRUD, permissions catalog, and MFA enroll."},
     {"name": "operations", "description": "Costs, gym hours, holidays, and activity."},
@@ -57,9 +55,11 @@ _PATH_TAG_RULES: list[tuple[str, str]] = [
     ("member/device-pin", "device"),
     ("member/", "member"),
     ("admin/notifications", "notifications"),
+    ("admin/attendance", "attendance"),
     ("admin/members", "admin-members"),
     ("admin/cash-requests", "admin-members"),
     ("admin/me/device-pin", "device"),
+    ("admin/devices", "device"),
     ("admin/device", "device"),
     ("admin/staff", "staff"),
     ("admin/plans", "plans"),

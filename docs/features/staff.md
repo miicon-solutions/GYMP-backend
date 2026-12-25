@@ -9,11 +9,15 @@ Staff CRUD, activate/deactivate, permissions catalog, MFA enroll reset, and staf
 ## Own scanner credentials
 
 Auth unlock / refresh `staff` objects may include owner-only `device_keypad_id` and
-`device_pin` (digits-only keypad, no leading zeros, 4-digit PIN). Member keypad
-credentials are admin-only (member detail), not in the member app. Rotate staff
+`device_pin` (digits-only keypad, no leading zeros, 4-digit PIN) while a staff
+fingerprint is enrolled. Member keypad credentials are admin-only (member detail),
+not in the member app. Rotate staff
 PIN via `POST /api/v1/admin/me/device-pin/regenerate/` (`device` pack). Each PIN
 unlocks **once** — password check-in rotates it automatically; reopen Manage →
 Scanner keypad access (or the member detail) for the new PIN.
+
+Per-device controller grants: `GET|PUT /api/v1/admin/staff/{id}/device-grants/`.
+`StaffProfile.device_admin` stays true when any grant is a controller.
 
 ### Sample — permissions catalog
 

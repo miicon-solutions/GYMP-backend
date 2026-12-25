@@ -59,6 +59,13 @@ core/             # shared API helpers, middleware, permissions
   `gyma_django` — never the legacy Go database).
 - From the API container use `host.docker.internal`; from host Python use
   `localhost` and the published Postgres port.
+- **Local prod-data mirror:** keep Django on localhost `gyma_django`. Dump
+  production with `PROD_DATABASE_URL` via `make dump-prod` (custom-format
+  `pg_dump`, read-only). `make restore-prod` / `make run-mirror` recreate the
+  local DB from `data/dumps/pure_fitness.dump`, then migrate. Skip `seed_dev`
+  after a restore. Never point `DATABASE_URL` at production. Mirror restore
+  requires the same production `TOTP_ENCRYPTION_KEY` / `BIOMETRIC_ENCRYPTION_KEY`.
+  `MIRROR_NOTIFY_MEMBER_ID` (local only) limits SMS/FCM to those comma-separated `member_id` values.
 - Hardware control is **outbound-only**: the LAN `zkteco-bridge` dials this API
   (`API_BASE_URL` + `ATTENDANCE_DEVICE_KEY`) for heartbeat, device jobs, vault
   export, and attendance push. **`ZKTECO_BRIDGE_URL` is not required** (deprecated).
@@ -69,7 +76,7 @@ core/             # shared API helpers, middleware, permissions
 
 ## Auth and providers
 
-- Members: phone OTP (sms.net.bd), or Firebase Google when `FIREBASE_CREDENTIALS_JSON` or `FIREBASE_CREDENTIALS_FILE` is set (otherwise Google sign-in is hidden); Bearer HS256 access JWT +
+- Members: phone OTP (sms.net.bd), or Firebase Google / Apple when `FIREBASE_CREDENTIALS_JSON` or `FIREBASE_CREDENTIALS_FILE` is set (otherwise Google and Apple sign-in are hidden); Bearer HS256 access JWT +
   opaque refresh rotation.
 - Staff: TOTP MFA; browser operator console uses Django sessions when provisioned
   and allows CRUD on registered models (secrets stay off forms).
@@ -97,6 +104,9 @@ core/             # shared API helpers, middleware, permissions
   pending), `update` (accept / reject).
 - **Notifications / FCM / SMS:** member **and** staff feed + device tokens
   (`GET/POST …/member/notifications/`, `POST/DELETE …/member/devices/fcm/`)
+  + staff self-test push (`POST /api/v1/admin/notifications/test-push/`,
+  `AdminOnly`, `code=push_test` to the caller’s own devices; bypasses local
+  `MIRROR_NOTIFY_MEMBER_ID` for that send only; 5/min throttle)
   + staff announcement campaigns — see `docs/features/notifications.md` and
   `/openapi/v1/notifications.yaml`. `StaffAnnouncement` fans out
   `MemberNotification` rows (`code=announcement`, `related_object_id=campaign`).
@@ -125,7 +135,8 @@ core/             # shared API helpers, middleware, permissions
   `push_enabled` / `sms_enabled` on `MemberProfile`. SMS via
   `accounts.providers.send_sms_message` (sms.net.bd; needs
   `SMS_NET_BD_API_KEY`). OTP uses `send_sms` only — `OTP_DEV_BYPASS` skips
-  OTP texts, never notification/announcement SMS. System SMS bodies are fixed
+  OTP texts, never notification/announcement SMS. Local
+  `MIRROR_NOTIFY_MEMBER_ID` skips SMS/FCM unless the recipient is one of those member ids. System SMS bodies are fixed
   English plain text (amounts comma-formatted). FCM tray copy follows
   `User.preferred_language` (`en`|`bn`, default `bn`; set via optional
   `language` on `POST …/devices/fcm/`); amounts use Indian commas + locale
@@ -143,6 +154,7 @@ core/             # shared API helpers, middleware, permissions
   `GET …/internal/bridge/jobs/` (claim), `POST …/jobs/{id}/complete/`,
   `POST …/internal/biometrics/vault-export/`, `POST …/vault-sync-ack/`.
   Admin enroll/push/delete enqueue jobs and wait until the bridge completes.
+  Claim prefers pending `enroll` / `enroll_session` over older vault reads.
 - Attendance is bridge→API push only. `ATTENDANCE_BRIDGE_PULL` defaults **false**
   (legacy inbound pull; needs deprecated `ZKTECO_BRIDGE_URL`).
 - SSLCommerz: session → gateway → IPN/confirm; return pages never activate alone;
@@ -177,27 +189,62 @@ core/             # shared API helpers, middleware, permissions
 - Display `member_id`: signup stores temporary `PFT-0001` until the first successful online or cash payment assigns `PF-0001`. Scanner keypad id is separate digits-only `device_keypad_id` (e.g. `PF-0003` → `3`).
 - Control-center HTML UI lives only on `zkteco-bridge`, not here.
 - Interactive enroll (`POST …/members|staff/{id}/fingerprint/enroll/` with
-  `finger_id`) blocks on the bridge (~120s client timeout) while the person
+  `finger_id`) blocks on the bridge (~30s client timeout) while the person
   presses the scanner, then pulls templates into the vault and sets
-  `fingerprint_status=ready`.
+  `fingerprint_status=ready`. The wait returns as soon as the source scanner
+  stores the finger; other-scanner fan-out is a later sync. Vault store
+  requires the requested `finger_id` in the returned templates. SenseFace
+  BIO capture lands on slot 0 first; the bridge moves that template onto
+  the selected slot before the job completes. A later finger must keep
+  every previously stored slot and return the full template map so the
+  vault upserts the new finger without replacing earlier ones. Pull slot
+  reads can miss that relocated finger even when the bulk dump already
+  lists it.
 - List/delete vault fingers:
   `GET/DELETE …/fingerprint/templates/` (+ `{finger_id}/` for delete). Delete
   removes the slot on the device via bridge, then the vault row; empty vault
-  returns status to `pending` (unless `not_required`).
+  returns status to `pending` (unless `not_required`). Skip live vault
+  reconcile while an enroll job for that keypad is pending or claimed.
+  Scanner rebind sync pushes staff only when they have vault fingers or a
+  controller grant on that device.
 - Staff vault: `StaffBiometricTemplate` + `StaffProfile.fingerprint_status`
   (default `pending`). Staff attendance punches land in `StaffCheckIn` /
   `StaffCheckInPunch` via the same internal check-in route (wire field still
   `member_id`; dual-resolves staff `short_id` first).
-- Device controllers (super-only): `StaffProfile.device_admin` +
-  `GET/POST/DELETE …/admin/device/controllers/`. Controllers are ensured on the
-  bridge with ZK `USER_ADMIN` (14) so they can open the scanner settings menu;
-  members and non-controller staff stay `USER_DEFAULT` (0).
+- Device controllers: per-device `StaffDeviceGrant.is_controller`.
+  `StaffProfile.device_admin` is true when any grant is a controller.
+  `GET/POST/DELETE …/admin/device/controllers/` (POST/DELETE may name
+  `device_ids`; omit to keep the previous all-device grant). Super
+  `GET|PUT …/admin/staff/{id}/device-grants/`. Controllers are ensured on the
+  granted scanner with ZK `USER_ADMIN` (14); members and non-controller staff
+  stay `USER_DEFAULT` (0).
+- Device roles and sync: `FingerprintDevice.attendance_role`
+  (`check_in` \| `check_out` \| `both`) and `sync_templates`. Super
+  `GET /admin/devices/` + `PATCH /admin/devices/{id}/`. Status
+  `GET …/admin/device/status/` returns `devices[]` plus the legacy top-level
+  latest-device fields.
+- Device user compare: `GET …/admin/devices/{id}/users/`
+  (`device_controllers.view`) enqueues `list_users`, then matches active
+  staff/members with a keypad id to the live scanner list. Offline scanners
+  return **503** with `device_unavailable` and the server roster. Never return
+  PINs or templates.
+- Delete scanner users: super `POST …/admin/devices/users/delete-all/` and
+  `POST …/admin/devices/{id}/users/delete/` take `scope` `both` | `server` |
+  `device`. Server deletes clear keypad ids, PINs, vault templates, and sync
+  state so those users leave the compare roster. Device deletes wipe scanners
+  (`delete_all_users` or `revoke_access`). Gym accounts stay. Staff unlock
+  still returns an already-issued keypad id and PIN when fingerprint status
+  is pending.
 - Device reachability: `GET …/admin/device/status/` (any authenticated staff)
   reads the latest bridge **heartbeat** (`bridge_ok` = recent heartbeat;
-  `online` = scanner reachable on last probe). Fingerprint enroll/delete and
-  device-controller add call `require_device_online` and return **503** when
-  the scanner is unreachable — admin UIs should disable those actions after a
-  status probe rather than letting staff start a wait.
+  `online` = scanner reachable on last probe). Fingerprint enroll/delete
+  call `require_device_online` for the chosen `device_id` and return **503**
+  when that scanner is unreachable — admin UIs should disable those actions
+  after a status probe rather than letting staff start a wait.
+- Vault fan-out copies user id, name, PIN, privilege, and compatible templates
+  only. Fingerprint version mismatch skips the template and marks the
+  destination rejected. Offline targets stay pending and retry on heartbeat.
+  Heartbeat rebinds by `bridge_device_id` then serial.
 - **Membership expiry blocks the door:** matching stays on-device; GYMP decides
   panel presence. Daily `notify_membership_expiry` flips any `active` with
   `expires_on < today` and soft-deletes via `revoke_access` (pyzk has no

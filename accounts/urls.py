@@ -59,6 +59,7 @@ _TOKEN_RESPONSE = [
                 "full_name": "",
                 "email": None,
                 "signed_in_with_google": False,
+                "signed_in_with_apple": False,
                 "profile_complete": False,
                 "membership_status": "incomplete",
             },
@@ -155,6 +156,51 @@ urlpatterns = [
                         "otp_session_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
                         "code": "000000",
                         "google_session_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                    },
+                    request_only=True,
+                ),
+            ],
+        ),
+    ),
+    path(
+        "apple/",
+        endpoint(
+            "auth_apple",
+            response=PolymorphicProxySerializer(
+                component_name="AppleSignIn",
+                serializers=[s.ApplePendingOutput, s.AppleOutput],
+                resource_type_field_name="status",
+            ),
+            handler=lambda r, d: services.apple_login(d["id_token"], d.get("full_name", "")),
+            request=s.AppleInput,
+            tags=["auth"],
+            examples=[
+                OpenApiExample(
+                    "Apple id_token",
+                    value={
+                        "id_token": "<firebase-or-apple-id-token>",
+                        "full_name": "Apple Member",
+                    },
+                    request_only=True,
+                ),
+            ],
+        ),
+    ),
+    path(
+        "apple/link-phone/",
+        endpoint(
+            "auth_apple_link_phone",
+            response=s.TokenOutput,
+            handler=lambda r, d: services.link_apple_phone(d),
+            request=s.AppleLinkInput,
+            tags=["auth"],
+            examples=[
+                OpenApiExample(
+                    "Link Apple after phone OTP",
+                    value={
+                        "otp_session_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                        "code": "000000",
+                        "apple_session_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
                     },
                     request_only=True,
                 ),

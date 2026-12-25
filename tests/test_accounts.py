@@ -218,7 +218,7 @@ def test_google_hidden_without_firebase(client, member, settings):
     settings.FIREBASE_CREDENTIALS_JSON = ""
     config = client.get("/api/v1/public/config/")
     assert config.status_code == 200
-    assert config.data == {"google_sign_in": False}
+    assert config.data == {"google_sign_in": False, "apple_sign_in": False}
     denied = client.post(BASE + "google/", {"id_token": "opaque"}, format="json")
     assert denied.status_code == 404
     assert denied.data["detail"] == "Google sign-in is not available."
@@ -239,10 +239,16 @@ def test_google_hidden_without_firebase(client, member, settings):
     assert profile.status_code == 404
     assert profile.data["detail"] == "Google sign-in is not available."
     settings.FIREBASE_CREDENTIALS_FILE = "/configured.json"
-    assert client.get("/api/v1/public/config/").data == {"google_sign_in": True}
+    assert client.get("/api/v1/public/config/").data == {
+        "google_sign_in": True,
+        "apple_sign_in": True,
+    }
     settings.FIREBASE_CREDENTIALS_FILE = ""
     settings.FIREBASE_CREDENTIALS_JSON = '{"type":"service_account"}'
-    assert client.get("/api/v1/public/config/").data == {"google_sign_in": True}
+    assert client.get("/api/v1/public/config/").data == {
+        "google_sign_in": True,
+        "apple_sign_in": True,
+    }
 
 
 def test_google_link_conflict_and_inactive(client, member, other_member):
@@ -264,6 +270,93 @@ def test_google_link_conflict_and_inactive(client, member, other_member):
     with patch("accounts.providers.verify_google", return_value=identity):
         assert (
             client.post(BASE + "google/", {"id_token": "opaque"}, format="json").status_code == 403
+        )
+
+
+def test_apple_onboarding_and_link(client, member, settings):
+    settings.FIREBASE_CREDENTIALS_FILE = "/configured.json"
+    identity = {"uid": "apple-1", "email": "apple@example.com", "name": ""}
+    with patch("accounts.providers.verify_apple", return_value=identity):
+        apple = client.post(
+            BASE + "apple/",
+            {"id_token": "opaque", "full_name": "Apple Member"},
+            format="json",
+        )
+        assert apple.status_code == 200 and apple.data["status"] == "needsPhoneLink"
+        assert apple.data["full_name"] == "Apple Member"
+        otp = send(client).data["otp_session_id"]
+        response = client.post(
+            BASE + "apple/link-phone/",
+            {
+                "apple_session_id": apple.data["apple_session_id"],
+                "otp_session_id": otp,
+                "code": "000000",
+            },
+            format="json",
+        )
+        assert response.status_code == 200
+        assert response.data["member"]["signed_in_with_apple"] is True
+        again = client.post(BASE + "apple/", {"id_token": "opaque"}, format="json")
+        assert again.data["status"] == "authenticated"
+        assert User.objects.filter(role="member").count() == 1
+
+
+def test_apple_returning_user_without_email(client, member, settings):
+    settings.FIREBASE_CREDENTIALS_FILE = "/configured.json"
+    member.apple_uid = "apple-1"
+    member.email = "relay@privaterelay.appleid.com"
+    member.save()
+    identity = {"uid": "apple-1"}
+    with patch("accounts.providers.verify_apple", return_value=identity):
+        response = client.post(BASE + "apple/", {"id_token": "opaque"}, format="json")
+        assert response.status_code == 200
+        assert response.data["status"] == "authenticated"
+
+
+def test_apple_hidden_without_firebase(client, member, settings):
+    settings.FIREBASE_CREDENTIALS_FILE = ""
+    settings.FIREBASE_CREDENTIALS_JSON = ""
+    denied = client.post(BASE + "apple/", {"id_token": "opaque"}, format="json")
+    assert denied.status_code == 404
+    assert denied.data["detail"] == "Apple sign-in is not available."
+    link = client.post(
+        BASE + "apple/link-phone/",
+        {
+            "apple_session_id": "00000000-0000-0000-0000-000000000001",
+            "otp_session_id": "00000000-0000-0000-0000-000000000002",
+            "code": "000000",
+        },
+        format="json",
+    )
+    assert link.status_code == 404
+    client.force_authenticate(member)
+    profile = client.post(
+        "/api/v1/member/profile/link-apple/", {"id_token": "opaque"}, format="json"
+    )
+    assert profile.status_code == 404
+    assert profile.data["detail"] == "Apple sign-in is not available."
+
+
+def test_apple_link_conflict_and_inactive(client, member, other_member, settings):
+    settings.FIREBASE_CREDENTIALS_FILE = "/configured.json"
+    identity = {"uid": "apple-linked", "email": "linked-apple@example.com", "name": "Linked"}
+    other_member.apple_uid = identity["uid"]
+    other_member.email = identity["email"]
+    other_member.save()
+    client.force_authenticate(member)
+    with patch("accounts.providers.verify_apple", return_value=identity):
+        assert (
+            client.post(
+                "/api/v1/member/profile/link-apple/", {"id_token": "opaque"}, format="json"
+            ).status_code
+            == 409
+        )
+    client.force_authenticate(None)
+    other_member.is_active = False
+    other_member.save()
+    with patch("accounts.providers.verify_apple", return_value=identity):
+        assert (
+            client.post(BASE + "apple/", {"id_token": "opaque"}, format="json").status_code == 403
         )
 
 

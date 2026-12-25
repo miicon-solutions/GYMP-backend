@@ -16,6 +16,7 @@ from accounts import providers
 from accounts.crypto import normalize_phone
 from accounts.models import Challenge, User
 from accounts.services import (
+    bind_apple,
     bind_google,
     check_proof,
     consume_challenge,
@@ -81,34 +82,31 @@ def _admin_member_device_credentials(profile):
 
     keypad = (profile.device_keypad_id or "").strip()
     pin = ""
-    if (
-        profile.fingerprint_status == "ready"
-        or keypad
-        or (profile.device_pin_enc or "").strip()
-    ):
-        previous_keypad = keypad
-        existing_pin = decrypt_device_pin(profile)
-        had_usable_pin = (
-            bool(existing_pin)
-            and existing_pin.isdigit()
-            and len(existing_pin) == DEVICE_PIN_LENGTH
-            and not existing_pin.startswith("0")
+    # Enroll assigns keypad/PIN before capture. Hide them until a finger is stored.
+    enrolled = profile.fingerprint_status == "ready" or profile.biometric_templates.exists()
+    if not enrolled:
+        return None, None
+    previous_keypad = keypad
+    existing_pin = decrypt_device_pin(profile)
+    had_usable_pin = (
+        bool(existing_pin)
+        and existing_pin.isdigit()
+        and len(existing_pin) == DEVICE_PIN_LENGTH
+        and not existing_pin.startswith("0")
+    )
+    keypad = ensure_device_keypad_id(profile)
+    pin = ensure_device_pin(profile)
+    migrated = bool(previous_keypad and previous_keypad != keypad)
+    if migrated or (pin and not had_usable_pin):
+        from biometrics.services import (
+            enqueue_owner_pin_sync,
+            migrate_owner_keypad_on_device,
         )
-        keypad = ensure_device_keypad_id(profile)
-        pin = ensure_device_pin(profile)
-        migrated = bool(previous_keypad and previous_keypad != keypad)
-        if migrated or (pin and not had_usable_pin):
-            from biometrics.services import (
-                enqueue_owner_pin_sync,
-                migrate_owner_keypad_on_device,
-            )
 
-            if migrated:
-                migrate_owner_keypad_on_device(
-                    profile, previous=previous_keypad, keypad=keypad
-                )
-            else:
-                enqueue_owner_pin_sync(profile)
+        if migrated:
+            migrate_owner_keypad_on_device(profile, previous=previous_keypad, keypad=keypad)
+        else:
+            enqueue_owner_pin_sync(profile)
     return keypad or None, pin or None
 
 
@@ -209,6 +207,16 @@ def link_google(user, raw):
         user = User.objects.select_for_update().get(pk=user.pk)
         lock_key("google:" + identity["uid"])
         return bind_google(user, identity)
+
+
+def link_apple(user, raw, full_name=""):
+    owned_profile(user)
+    identity = providers.verify_apple(raw)
+    name = (full_name or identity.get("name") or "").strip()
+    with transaction.atomic():
+        user = User.objects.select_for_update().get(pk=user.pk)
+        lock_key("apple:" + identity["uid"])
+        return bind_apple(user, {**identity, "name": name})
 
 
 def admin_link_phone(actor, profile, data):
@@ -361,8 +369,8 @@ def recover_email(user):
     owned_profile(user)
     with transaction.atomic():
         p = MemberProfile.objects.select_for_update().get(user=user)
-        if not user.firebase_uid or not user.email:
-            raise PermissionDenied("Link your Google account to use email recovery.")
+        if not user.email or not (user.firebase_uid or user.apple_uid):
+            raise PermissionDenied("Link your Google or Apple account to use email recovery.")
         now = timezone.now()
         if p.recovery_sent_at and now < p.recovery_sent_at + timedelta(minutes=1):
             raise Throttled(wait=60)
@@ -414,6 +422,12 @@ def _membership_activated_on(profile):
     return first.paid_at.astimezone(DHAKA).date()
 
 
+def _members_inside(now):
+    from attendance.services import count_members_inside
+
+    return count_members_inside(now=now)
+
+
 def dashboard(user):
     from payments.serializers import PaymentSerializer
 
@@ -444,9 +458,8 @@ def dashboard(user):
         "visits_this_month": p.check_ins.filter(
             check_in_date__year=local.year, check_in_date__month=local.month
         ).count(),
-        "last_check_in_at": (
-            (last.last_punch_at or last.checked_in_at) if last else None
-        ),
+        "last_check_in_at": ((last.last_punch_at or last.checked_in_at) if last else None),
+        "members_inside": _members_inside(now),
         "fingerprint_status": p.fingerprint_status,
         "payment_preview": PaymentSerializer(
             p.payments.order_by("-created_at")[:5], many=True

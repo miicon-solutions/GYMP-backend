@@ -33,6 +33,7 @@ class User(Entity, AbstractBaseUser, PermissionsMixin):
     full_name = models.CharField(max_length=200, blank=True)
     email = models.EmailField(blank=True)
     firebase_uid = models.CharField(max_length=128, null=True, blank=True, unique=True)
+    apple_uid = models.CharField(max_length=128, null=True, blank=True, unique=True)
     # App UI + FCM tray language (synced from mobile LocaleCubit via FCM register).
     preferred_language = models.CharField(
         max_length=2,
@@ -113,6 +114,14 @@ class Challenge(Entity):
 
 class GoogleLinkSession(Entity):
     firebase_uid = models.CharField(max_length=128)
+    email = models.EmailField()
+    full_name = models.CharField(max_length=200, blank=True)
+    expires_at = models.DateTimeField()
+    consumed_at = models.DateTimeField(null=True)
+
+
+class AppleLinkSession(Entity):
+    apple_uid = models.CharField(max_length=128)
     email = models.EmailField()
     full_name = models.CharField(max_length=200, blank=True)
     expires_at = models.DateTimeField()

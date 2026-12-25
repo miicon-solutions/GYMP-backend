@@ -14,7 +14,26 @@ from biometrics import crypto
 from members.models import MemberProfile
 
 DEVICE_PIN_LENGTH = 4
-KEYPAD_ID_MAX_LEN = 9  # typical ZK PIN/user_id width
+KEYPAD_ID_MAX_LEN = 9  # typical ZK PIN/user_id width; narrowed to min sync-target width
+
+
+def keypad_id_max_len() -> int:
+    """Smallest PIN width among active sync-target devices, else the default."""
+    try:
+        from biometrics.models import FingerprintDevice
+
+        widths = [
+            int(width)
+            for width in FingerprintDevice.objects.filter(
+                is_active=True, sync_templates=True, pin_width__isnull=False
+            ).values_list("pin_width", flat=True)
+            if width
+        ]
+    except Exception:  # noqa: BLE001 — migrations / missing table
+        return KEYPAD_ID_MAX_LEN
+    if not widths:
+        return KEYPAD_ID_MAX_LEN
+    return max(1, min(min(widths), 14))
 # pyzk Attendance.status = verify mode (ZK standalone SDK).
 # 0=password; 3/4/6/9/11 = password combined with card/finger/face.
 PASSWORD_VERIFY_METHODS = frozenset({0, 3, 4, 6, 9, 11})
@@ -110,7 +129,7 @@ def normalize_keypad_id(raw: str) -> str:
     digits = _DIGITS_RE.sub("", raw or "")
     if not digits:
         return ""
-    digits = digits[-KEYPAD_ID_MAX_LEN:]
+    digits = digits[-keypad_id_max_len():]
     n = int(digits)
     if n == 0:
         return ""
@@ -130,7 +149,7 @@ def keypad_lookup_ids(punch_id: str) -> list[str]:
             seen.add(candidate)
             ids.append(candidate)
     if norm:
-        for width in range(len(norm), KEYPAD_ID_MAX_LEN + 1):
+        for width in range(len(norm), keypad_id_max_len() + 1):
             padded = norm.zfill(width)
             if padded not in seen:
                 seen.add(padded)
@@ -181,7 +200,7 @@ def _next_free_keypad_id(*, exclude_member=None, exclude_staff=None) -> str:
     n = 1
     while n in used or n == 0:
         n += 1
-        if n > 10**KEYPAD_ID_MAX_LEN:
+        if n > 10 ** keypad_id_max_len():
             raise RuntimeError("device keypad id space exhausted")
     return str(n)
 

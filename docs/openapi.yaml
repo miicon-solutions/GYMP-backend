@@ -3,7 +3,7 @@
 openapi: 3.0.3
 info:
   title: GYMP API
-  version: 1.0.16
+  version: 1.0.24
   description: GYMP membership platform API. Use feature packs at `/docs/features/{feature}/`
     or filtered OpenAPI at `/openapi/v1/{feature}.yaml` to wire one feature at a time.
 paths:
@@ -74,6 +74,21 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginatedActivityList'
+          description: ''
+  /api/v1/admin/attendance/occupancy/:
+    get:
+      operationId: admin_attendance_occupancy
+      tags:
+      - attendance
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OccupancyOutput'
           description: ''
   /api/v1/admin/cash-requests/:
     get:
@@ -439,6 +454,168 @@ paths:
               schema:
                 $ref: '#/components/schemas/DeviceStatusOutput'
           description: ''
+  /api/v1/admin/devices/:
+    get:
+      operationId: admin_devices_list
+      tags:
+      - device
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceRegistryListOutput'
+          description: ''
+  /api/v1/admin/devices/{id}/:
+    get:
+      operationId: api_v1_admin_devices_retrieve
+      description: Read or update one scanner's attendance role and sync flag.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - device
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceRegistryOutput'
+          description: ''
+    patch:
+      operationId: api_v1_admin_devices_partial_update
+      description: Read or update one scanner's attendance role and sync flag.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - device
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDeviceRegistryPatchInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedDeviceRegistryPatchInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedDeviceRegistryPatchInput'
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceRegistryOutput'
+          description: ''
+  /api/v1/admin/devices/{id}/users/:
+    get:
+      operationId: api_v1_admin_devices_users_retrieve
+      description: Compare server roster with the live user list on one scanner.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - device
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceUsersCompareOutput'
+          description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceUsersCompareOutput'
+          description: ''
+  /api/v1/admin/devices/{id}/users/delete/:
+    post:
+      operationId: api_v1_admin_devices_users_delete_create
+      description: Delete one keypad user from server, the selected scanner, or both.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - device
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceUserDeleteInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DeviceUserDeleteInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DeviceUserDeleteInput'
+        required: true
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceUsersDeleteAllOutput'
+          description: ''
+  /api/v1/admin/devices/users/delete-all/:
+    post:
+      operationId: api_v1_admin_devices_users_delete_all_create
+      description: Delete scanner users from the server, every scanner, or both.
+      tags:
+      - device
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceUsersDeleteInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DeviceUsersDeleteInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DeviceUsersDeleteInput'
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceUsersDeleteAllOutput'
+          description: ''
   /api/v1/admin/gym-hours/:
     get:
       operationId: admin_gym_hours
@@ -754,6 +931,36 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/admin/members/{id}/attendance/:
+    get:
+      operationId: admin_member_attendance
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: month
+        schema:
+          type: string
+      - in: query
+        name: year
+        schema:
+          type: string
+      tags:
+      - admin-members
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MonthOutput'
+          description: ''
   /api/v1/admin/members/{id}/cash-payments/:
     post:
       operationId: admin_cash_payment
@@ -904,6 +1111,40 @@ paths:
               schema:
                 $ref: '#/components/schemas/AdminMemberOutput'
           description: ''
+  /api/v1/admin/members/{id}/fingerprint/delete-sync/:
+    post:
+      operationId: admin_member_fingerprint_delete_sync
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - admin-members
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FingerprintDeleteSyncInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FingerprintDeleteSyncInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FingerprintDeleteSyncInput'
+        required: true
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FingerprintSyncOutput'
+          description: ''
   /api/v1/admin/members/{id}/fingerprint/enroll/:
     post:
       operationId: admin_member_fingerprint_enroll
@@ -942,6 +1183,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EnrollInteractiveOutput'
+          description: ''
+  /api/v1/admin/members/{id}/fingerprint/enroll/cancel/:
+    post:
+      operationId: admin_member_fingerprint_enroll_cancel
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - admin-members
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnrollCancelInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EnrollCancelInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EnrollCancelInput'
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrollCancelOutput'
           description: ''
   /api/v1/admin/members/{id}/fingerprint/pull/:
     post:
@@ -986,6 +1260,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/VaultSyncOutput'
+          description: ''
+  /api/v1/admin/members/{id}/fingerprint/sync/:
+    post:
+      operationId: admin_member_fingerprint_sync
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - admin-members
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FingerprintSyncInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FingerprintSyncInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FingerprintSyncInput'
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FingerprintSyncOutput'
           description: ''
   /api/v1/admin/members/{id}/fingerprint/templates/:
     get:
@@ -1348,6 +1655,30 @@ paths:
                     sms_skipped_disabled: 0
                     sms_skipped_no_phone: 3
                   summary: SMS resent
+          description: ''
+  /api/v1/admin/notifications/test-push/:
+    post:
+      operationId: admin_notifications_test_push
+      description: Send a test FCM to the signed-in staff user's own registered devices.
+      tags:
+      - notifications
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffPushTestOutput'
+              examples:
+                Self-testDelivered:
+                  value:
+                    notification_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                    push_sent: 1
+                    push_failed: 0
+                    push_skipped: null
+                  summary: Self-test delivered
           description: ''
   /api/v1/admin/ops-alerts/settings/:
     get:
@@ -2456,6 +2787,97 @@ paths:
               schema:
                 $ref: '#/components/schemas/Staff'
           description: ''
+  /api/v1/admin/staff/{id}/device-grants/:
+    get:
+      operationId: api_v1_admin_staff_device_grants_retrieve
+      description: Per-device controller grants for one staff member.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - staff
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffDeviceGrantsOutput'
+          description: ''
+    put:
+      operationId: api_v1_admin_staff_device_grants_update
+      description: Per-device controller grants for one staff member.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - staff
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffDeviceGrantsInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StaffDeviceGrantsInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StaffDeviceGrantsInput'
+        required: true
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffDeviceGrantsOutput'
+          description: ''
+  /api/v1/admin/staff/{id}/fingerprint/delete-sync/:
+    post:
+      operationId: admin_staff_fingerprint_delete_sync
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - staff
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FingerprintDeleteSyncInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FingerprintDeleteSyncInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FingerprintDeleteSyncInput'
+        required: true
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FingerprintSyncOutput'
+          description: ''
   /api/v1/admin/staff/{id}/fingerprint/enroll/:
     post:
       operationId: admin_staff_fingerprint_enroll
@@ -2494,6 +2916,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EnrollInteractiveOutput'
+          description: ''
+  /api/v1/admin/staff/{id}/fingerprint/enroll/cancel/:
+    post:
+      operationId: admin_staff_fingerprint_enroll_cancel
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - staff
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnrollCancelInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EnrollCancelInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EnrollCancelInput'
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrollCancelOutput'
           description: ''
   /api/v1/admin/staff/{id}/fingerprint/pull/:
     post:
@@ -2538,6 +2993,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/VaultSyncOutput'
+          description: ''
+  /api/v1/admin/staff/{id}/fingerprint/sync/:
+    post:
+      operationId: admin_staff_fingerprint_sync
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - staff
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FingerprintSyncInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FingerprintSyncInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FingerprintSyncInput'
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FingerprintSyncOutput'
           description: ''
   /api/v1/admin/staff/{id}/fingerprint/templates/:
     get:
@@ -2716,6 +3204,75 @@ paths:
           multipart/form-data:
             schema:
               $ref: '#/components/schemas/UnlockInput'
+        required: true
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenOutput'
+          description: ''
+  /api/v1/auth/apple/:
+    post:
+      operationId: auth_apple
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppleInput'
+            examples:
+              AppleIdToken:
+                value:
+                  id_token: <firebase-or-apple-id-token>
+                  full_name: Apple Member
+                summary: Apple id_token
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AppleInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AppleInput'
+        required: true
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppleSignIn'
+          description: ''
+  /api/v1/auth/apple/link-phone/:
+    post:
+      operationId: auth_apple_link_phone
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppleLinkInput'
+            examples:
+              LinkAppleAfterPhoneOTP:
+                value:
+                  otp_session_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                  code: '000000'
+                  apple_session_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                summary: Link Apple after phone OTP
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AppleLinkInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AppleLinkInput'
         required: true
       security:
       - bearerAuth: []
@@ -2948,6 +3505,7 @@ paths:
                       full_name: ''
                       email: null
                       signed_in_with_google: false
+                      signed_in_with_apple: false
                       profile_complete: false
                       membership_status: incomplete
           description: ''
@@ -2997,6 +3555,7 @@ paths:
                       full_name: ''
                       email: null
                       signed_in_with_google: false
+                      signed_in_with_apple: false
                       profile_complete: false
                       membership_status: incomplete
           description: ''
@@ -3514,6 +4073,38 @@ paths:
               schema:
                 $ref: '#/components/schemas/CheckInOutput'
           description: ''
+  /api/v1/internal/attendance/clear/:
+    post:
+      operationId: attendance_clear_device_logs
+      tags:
+      - attendance
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttendanceClearInput'
+            examples:
+              ClearOneScanner'sServerPunches:
+                value:
+                  bridge_device_id: dev-f19
+                summary: Clear one scanner's server punches
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AttendanceClearInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AttendanceClearInput'
+        required: true
+      security:
+      - deviceKey: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttendanceClearOutput'
+          description: ''
   /api/v1/internal/biometrics/vault-export/:
     post:
       operationId: internal_vault_export
@@ -3693,6 +4284,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BridgeJobsClaimOutput'
+          description: ''
+  /api/v1/internal/bridge/jobs/{id}/:
+    get:
+      operationId: internal_bridge_job_status
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - device
+      security:
+      - deviceKey: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BridgeJobStatusOutput'
           description: ''
   /api/v1/internal/bridge/jobs/{id}/claim/:
     post:
@@ -4706,6 +5319,7 @@ paths:
                     full_name: Rahim Uddin
                     email: null
                     signed_in_with_google: false
+                    signed_in_with_apple: false
                     profile_complete: true
                     membership_status: active
                     emergency_name: Karim Uddin
@@ -4754,6 +5368,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProfileOutput'
+          description: ''
+  /api/v1/member/profile/link-apple/:
+    post:
+      operationId: member_link_apple
+      tags:
+      - member
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppleInput'
+            examples:
+              LinkAppleIdToken:
+                value:
+                  id_token: <firebase-or-apple-id-token>
+                  full_name: Apple Member
+                summary: Link Apple id_token
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AppleInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AppleInput'
+        required: true
+      security:
+      - bearerAuth: []
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberOutput'
           description: ''
   /api/v1/member/profile/link-google/:
     post:
@@ -7761,6 +8408,8 @@ components:
           nullable: true
         signed_in_with_google:
           type: boolean
+        signed_in_with_apple:
+          type: boolean
         profile_complete:
           type: boolean
         membership_status:
@@ -7832,6 +8481,7 @@ components:
       - photo_url
       - plan
       - profile_complete
+      - signed_in_with_apple
       - signed_in_with_google
     AdminMemberOutput:
       type: object
@@ -7851,6 +8501,8 @@ components:
           nullable: true
         signed_in_with_google:
           type: boolean
+        signed_in_with_apple:
+          type: boolean
         profile_complete:
           type: boolean
         membership_status:
@@ -7922,6 +8574,7 @@ components:
       - photo_url
       - plan
       - profile_complete
+      - signed_in_with_apple
       - signed_in_with_google
     AnalyticsOutput:
       type: object
@@ -8066,6 +8719,87 @@ components:
       - photo_url
       - weight
       - weight_kg
+    AppleInput:
+      type: object
+      properties:
+        id_token:
+          type: string
+          maxLength: 12000
+        full_name:
+          type: string
+          maxLength: 200
+      required:
+      - id_token
+    AppleLinkInput:
+      type: object
+      properties:
+        otp_session_id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          pattern: ^[0-9]{6}$
+        apple_session_id:
+          type: string
+          format: uuid
+      required:
+      - apple_session_id
+      - code
+      - otp_session_id
+    AppleOutput:
+      type: object
+      properties:
+        access_token:
+          type: string
+        refresh_token:
+          type: string
+        token_type:
+          type: string
+        expires_in_sec:
+          type: integer
+        member:
+          $ref: '#/components/schemas/MemberOutput'
+        staff:
+          $ref: '#/components/schemas/StaffOutput'
+        status:
+          enum:
+          - authenticated
+          type: string
+          description: '* `authenticated` - authenticated'
+          x-spec-enum-id: b97a7efe7abcbb23
+      required:
+      - access_token
+      - expires_in_sec
+      - refresh_token
+      - status
+      - token_type
+    ApplePendingOutput:
+      type: object
+      properties:
+        status:
+          enum:
+          - needsPhoneLink
+          type: string
+          description: '* `needsPhoneLink` - needsPhoneLink'
+          x-spec-enum-id: 87b55c58e5d73f7b
+        apple_session_id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        full_name:
+          type: string
+      required:
+      - status
+    AppleSignIn:
+      oneOf:
+      - $ref: '#/components/schemas/ApplePendingOutput'
+      - $ref: '#/components/schemas/AppleOutput'
+      discriminator:
+        propertyName: status
+        mapping:
+          null: '#/components/schemas/AppleOutput'
     Article:
       type: object
       properties:
@@ -8200,6 +8934,50 @@ components:
       - id
       - title
       - url
+    AttendanceClearInput:
+      type: object
+      properties:
+        bridge_device_id:
+          type: string
+          maxLength: 64
+      required:
+      - bridge_device_id
+    AttendanceClearOutput:
+      type: object
+      properties:
+        bridge_device_id:
+          type: string
+        deleted_member_punches:
+          type: integer
+        deleted_staff_punches:
+          type: integer
+      required:
+      - bridge_device_id
+      - deleted_member_punches
+      - deleted_staff_punches
+    AttendancePunchEvent:
+      type: object
+      properties:
+        punched_at:
+          type: string
+          format: date-time
+        role:
+          enum:
+          - check_in
+          - check_out
+          - both
+          type: string
+          description: '* `check_in` - check_in
+
+            * `check_out` - check_out
+
+            * `both` - both'
+          x-spec-enum-id: 5f4dcb3955314cad
+        device_name:
+          type: string
+      required:
+      - punched_at
+      - role
     AttendanceSessionItem:
       type: object
       properties:
@@ -8217,11 +8995,17 @@ components:
           items:
             type: string
             format: date-time
+        punch_events:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttendancePunchEvent'
         checked_out_at:
           type: string
           format: date-time
           nullable: true
         duration_minutes:
+          type: integer
+        session_minutes:
           type: integer
         auto_closed:
           type: boolean
@@ -8308,6 +9092,14 @@ components:
           maximum: 65535
           minimum: 1
           default: 4370
+        fp_version:
+          type: integer
+          minimum: 1
+          nullable: true
+        pin_width:
+          type: integer
+          minimum: 1
+          nullable: true
       required:
       - online
     BridgeHeartbeatOutput:
@@ -8384,6 +9176,22 @@ components:
       - id
       - kind
       - payload
+      - status
+    BridgeJobStatusOutput:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        status:
+          type: string
+        error:
+          type: string
+      required:
+      - id
+      - kind
       - status
     BridgeJobsClaimOutput:
       type: object
@@ -8621,6 +9429,9 @@ components:
         verify_method:
           type: integer
           nullable: true
+        bridge_device_id:
+          type: string
+          maxLength: 64
       required:
       - member_id
     CheckInOutput:
@@ -9044,6 +9855,9 @@ components:
           type: string
           format: date-time
           nullable: true
+        members_inside:
+          type: integer
+          description: 'Members currently in the gym: checked in and not checked out.'
         fingerprint_status:
           type: string
         gym_status:
@@ -9067,6 +9881,7 @@ components:
       - is_open_now
       - last_check_in_at
       - member_id
+      - members_inside
       - payment_preview
       - plan
       - status
@@ -9097,6 +9912,10 @@ components:
         staff_id:
           type: string
           format: uuid
+        device_ids:
+          type: array
+          items:
+            type: string
       required:
       - staff_id
     DeviceControllerOutput:
@@ -9114,6 +9933,10 @@ components:
           type: string
         device_admin:
           type: boolean
+        device_ids:
+          type: array
+          items:
+            type: string
       required:
       - device_admin
       - fingerprint_status
@@ -9161,6 +9984,77 @@ components:
       - device_keypad_id
       - device_pin
       - pushed
+    DeviceRegistryListOutput:
+      type: object
+      properties:
+        count:
+          type: integer
+        devices:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceRegistryOutput'
+      required:
+      - count
+      - devices
+    DeviceRegistryOutput:
+      type: object
+      properties:
+        id:
+          type: string
+        bridge_device_id:
+          type: string
+        online:
+          type: boolean
+        bridge_ok:
+          type: boolean
+        name:
+          type: string
+        serial:
+          type: string
+        firmware:
+          type: string
+        user_count:
+          type: integer
+        ip:
+          type: string
+        port:
+          type: integer
+        attendance_role:
+          type: string
+        sync_templates:
+          type: boolean
+        fp_version:
+          type: integer
+          nullable: true
+        pin_width:
+          type: integer
+          nullable: true
+        pending_sync_count:
+          type: integer
+        rejected_sync_count:
+          type: integer
+        last_seen_at:
+          type: string
+          format: date-time
+          nullable: true
+        heartbeat_age_sec:
+          type: integer
+          nullable: true
+        message:
+          type: string
+      required:
+      - attendance_role
+      - bridge_device_id
+      - bridge_ok
+      - firmware
+      - id
+      - ip
+      - name
+      - online
+      - port
+      - serial
+      - sync_templates
+      - user_count
     DeviceStatusOutput:
       type: object
       properties:
@@ -9189,6 +10083,11 @@ components:
         heartbeat_age_sec:
           type: integer
           nullable: true
+        devices:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
       required:
       - bridge_ok
       - firmware
@@ -9199,6 +10098,168 @@ components:
       - port
       - serial
       - user_count
+    DeviceUserCompareRow:
+      type: object
+      properties:
+        user_id:
+          type: string
+        name:
+          type: string
+        kind:
+          enum:
+          - member
+          - staff
+          - unknown
+          type: string
+          description: '* `member` - member
+
+            * `staff` - staff
+
+            * `unknown` - unknown'
+          x-spec-enum-id: 073c08c4dbac4b73
+        presence:
+          enum:
+          - both
+          - server_only
+          - device_only
+          type: string
+          description: '* `both` - both
+
+            * `server_only` - server_only
+
+            * `device_only` - device_only'
+          x-spec-enum-id: 389b2c3fc79a1245
+        subject_id:
+          type: string
+        fingerprint_status:
+          type: string
+        sync_status:
+          type: string
+        on_device:
+          type: boolean
+      required:
+      - kind
+      - name
+      - on_device
+      - presence
+      - user_id
+    DeviceUserDeleteInput:
+      type: object
+      properties:
+        user_id:
+          type: string
+        scope:
+          enum:
+          - both
+          - server
+          - device
+          type: string
+          description: '* `both` - both
+
+            * `server` - server
+
+            * `device` - device'
+          x-spec-enum-id: 1d32aaf6e913e8ca
+          default: both
+      required:
+      - user_id
+    DeviceUsersCompareOutput:
+      type: object
+      properties:
+        device_id:
+          type: string
+        bridge_device_id:
+          type: string
+        device_name:
+          type: string
+        online:
+          type: boolean
+        device_unavailable:
+          type: boolean
+        detail:
+          type: string
+        count:
+          type: integer
+        users:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceUserCompareRow'
+      required:
+      - bridge_device_id
+      - count
+      - device_id
+      - device_name
+      - device_unavailable
+      - online
+      - users
+    DeviceUsersDeleteAllDeviceResult:
+      type: object
+      properties:
+        device_id:
+          type: string
+        name:
+          type: string
+        ok:
+          type: boolean
+        deleted:
+          type: integer
+        error:
+          type: string
+      required:
+      - device_id
+      - name
+      - ok
+    DeviceUsersDeleteAllOutput:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        scope:
+          type: string
+        members_cleared:
+          type: integer
+        staff_cleared:
+          type: integer
+        devices:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceUsersDeleteAllDeviceResult'
+        user_id:
+          type: string
+      required:
+      - devices
+      - members_cleared
+      - ok
+      - scope
+      - staff_cleared
+    DeviceUsersDeleteInput:
+      type: object
+      properties:
+        scope:
+          enum:
+          - both
+          - server
+          - device
+          type: string
+          description: '* `both` - both
+
+            * `server` - server
+
+            * `device` - device'
+          x-spec-enum-id: 1d32aaf6e913e8ca
+          default: both
+    EnrollCancelInput:
+      type: object
+      properties:
+        device_id:
+          type: string
+    EnrollCancelOutput:
+      type: object
+      properties:
+        cancelled:
+          type: integer
+      required:
+      - cancelled
     EnrollInteractiveInput:
       type: object
       properties:
@@ -9211,6 +10272,9 @@ components:
           maxLength: 16
         device_id:
           type: string
+        defer_sync:
+          type: boolean
+          default: false
       required:
       - finger_id
     EnrollInteractiveOutput:
@@ -9228,6 +10292,13 @@ components:
           type: array
           items:
             type: integer
+        source_device_id:
+          type: string
+        sync_results:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
       required:
       - enrolled
       - finger_id
@@ -9461,6 +10532,17 @@ components:
       required:
       - id
       - platform
+    FingerprintDeleteSyncInput:
+      type: object
+      properties:
+        finger_id:
+          type: integer
+          maximum: 9
+          minimum: 0
+        source_device_id:
+          type: string
+      required:
+      - finger_id
     FingerprintInput:
       type: object
       properties:
@@ -9478,6 +10560,33 @@ components:
           x-spec-enum-id: 342c752786d558ec
       required:
       - status
+    FingerprintSyncInput:
+      type: object
+      properties:
+        device_id:
+          type: string
+        source_device_id:
+          type: string
+    FingerprintSyncOutput:
+      type: object
+      properties:
+        fingerprint_status:
+          type: string
+        finger_indexes:
+          type: array
+          items:
+            type: integer
+        source_device_id:
+          type: string
+        sync_results:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+      required:
+      - finger_indexes
+      - fingerprint_status
+      - sync_results
     FitnessProfile:
       type: object
       properties:
@@ -10493,6 +11602,8 @@ components:
           - music_request_rejected
           - music_request_staff_approved
           - music_request_staff_rejected
+          - attendance_session_complete
+          - push_test
           type: string
           description: '* `payment_received` - payment_received
 
@@ -10526,8 +11637,12 @@ components:
 
             * `music_request_staff_approved` - music_request_staff_approved
 
-            * `music_request_staff_rejected` - music_request_staff_rejected'
-          x-spec-enum-id: 1c4267a5260c3d29
+            * `music_request_staff_rejected` - music_request_staff_rejected
+
+            * `attendance_session_complete` - attendance_session_complete
+
+            * `push_test` - push_test'
+          x-spec-enum-id: 40fb2b3e4b7363ec
           readOnly: true
         title_key:
           type: string
@@ -10586,6 +11701,8 @@ components:
           nullable: true
         signed_in_with_google:
           type: boolean
+        signed_in_with_apple:
+          type: boolean
         profile_complete:
           type: boolean
         membership_status:
@@ -10598,6 +11715,7 @@ components:
       - membership_status
       - phone_e164
       - profile_complete
+      - signed_in_with_apple
       - signed_in_with_google
     MemberSessionAdjustInput:
       type: object
@@ -10631,6 +11749,11 @@ components:
             type: integer
         fingerprint_status:
           type: string
+        sync_results:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
       required:
       - finger_indexes
       - fingerprint_status
@@ -11174,6 +12297,14 @@ components:
       oneOf:
       - $ref: '#/components/schemas/TokenOutput'
       - $ref: '#/components/schemas/ProofOutput'
+    OccupancyOutput:
+      type: object
+      properties:
+        members_inside:
+          type: integer
+          description: 'Members with an active visit: checked in and not checked out.'
+      required:
+      - members_inside
     Offer:
       type: object
       properties:
@@ -11976,6 +13107,23 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CreateCycleDayInput'
+    PatchedDeviceRegistryPatchInput:
+      type: object
+      properties:
+        attendance_role:
+          enum:
+          - check_in
+          - check_out
+          - both
+          type: string
+          description: '* `check_in` - check_in
+
+            * `check_out` - check_out
+
+            * `both` - both'
+          x-spec-enum-id: 5f4dcb3955314cad
+        sync_templates:
+          type: boolean
     PatchedExercise:
       type: object
       properties:
@@ -12968,6 +14116,8 @@ components:
           nullable: true
         signed_in_with_google:
           type: boolean
+        signed_in_with_apple:
+          type: boolean
         profile_complete:
           type: boolean
         membership_status:
@@ -13021,6 +14171,7 @@ components:
       - phone_e164
       - photo_url
       - profile_complete
+      - signed_in_with_apple
       - signed_in_with_google
     ProofInput:
       type: object
@@ -13049,7 +14200,10 @@ components:
       properties:
         google_sign_in:
           type: boolean
+        apple_sign_in:
+          type: boolean
       required:
+      - apple_sign_in
       - google_sign_in
     ReceiptURL:
       type: object
@@ -13982,6 +15136,60 @@ components:
       - permissions
       - phone_e164
       - short_id
+    StaffDeviceGrantItem:
+      type: object
+      properties:
+        device_id:
+          type: string
+        bridge_device_id:
+          type: string
+        is_controller:
+          type: boolean
+      required:
+      - is_controller
+    StaffDeviceGrantRow:
+      type: object
+      properties:
+        device_id:
+          type: string
+        bridge_device_id:
+          type: string
+        name:
+          type: string
+        is_controller:
+          type: boolean
+      required:
+      - bridge_device_id
+      - device_id
+      - is_controller
+      - name
+    StaffDeviceGrantsInput:
+      type: object
+      properties:
+        grants:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffDeviceGrantItem'
+      required:
+      - grants
+    StaffDeviceGrantsOutput:
+      type: object
+      properties:
+        staff_id:
+          type: string
+        short_id:
+          type: string
+        device_admin:
+          type: boolean
+        devices:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffDeviceGrantRow'
+      required:
+      - device_admin
+      - devices
+      - short_id
+      - staff_id
     StaffInput:
       type: object
       properties:
@@ -14062,6 +15270,27 @@ components:
       required:
       - actions
       - feature
+    StaffPushTestOutput:
+      type: object
+      properties:
+        notification_id:
+          type: string
+          format: uuid
+        push_sent:
+          type: integer
+        push_failed:
+          type: integer
+        push_skipped:
+          type: string
+          nullable: true
+        errors:
+          type: array
+          items:
+            type: string
+      required:
+      - notification_id
+      - push_failed
+      - push_sent
     StartSessionInput:
       type: object
       properties:
@@ -14766,7 +15995,7 @@ components:
       bearerFormat: JWT
 tags:
 - name: auth
-  description: OTP, Google, refresh, logout, and staff MFA.
+  description: OTP, Google, Apple, refresh, logout, and staff MFA.
 - name: member
   description: Member profile, photo, dashboard, and gym status.
 - name: admin-members

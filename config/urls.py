@@ -14,15 +14,21 @@ from accounts import services as auth
 from accounts.staff_permissions import catalog_payload
 from attendance.authentication import DeviceAuthentication
 from attendance.serializers import (
+    AttendanceClearInput,
+    AttendanceClearOutput,
     CheckInInput,
     CheckInOutput,
     MemberSessionAdjustInput,
     MonthInput,
     MonthOutput,
+    OccupancyOutput,
 )
 from attendance.services import (
+    admin_month_attendance,
+    clear_device_attendance_logs,
     member_adjust_session,
     month_attendance,
+    occupancy,
     record_checkin,
     record_checkout,
 )
@@ -35,11 +41,19 @@ from biometrics.serializers import (
     BridgeJobCompleteOutput,
     BridgeJobsClaimOutput,
     BridgeJobsClaimQuery,
+    BridgeJobStatusOutput,
     BridgePingOutput,
     DevicePinOutput,
+    DeviceRegistryListOutput,
     DeviceStatusOutput,
+    EnrollCancelInput,
+    EnrollCancelOutput,
     EnrollInteractiveInput,
     EnrollInteractiveOutput,
+    FingerprintDeleteInput,
+    FingerprintDeleteSyncInput,
+    FingerprintSyncInput,
+    FingerprintSyncOutput,
     MemberTemplatesOutput,
     StaffEnrollInteractiveOutput,
     StaffTemplatesOutput,
@@ -85,12 +99,17 @@ from operations.serializers import (
 )
 from operations.views import (
     ActivityList,
+    AdminDeviceDetail,
+    AdminDeviceUsers,
+    AdminDeviceUsersDeleteAll,
+    AdminDeviceUserDelete,
     CostDetail,
     CostList,
     DeviceControllersList,
     HolidayDetail,
     HolidayList,
     StaffDetail,
+    StaffDeviceGrantsView,
     StaffList,
     staff_by_id,
 )
@@ -165,6 +184,22 @@ def mfa_enroll(request, data, pk):
         return auth.begin_mfa(user)
 
 
+def _controller_device_ids(request):
+    raw = request.query_params.getlist("device_ids") or request.query_params.get("device_ids")
+    if isinstance(raw, str):
+        return [part.strip() for part in raw.split(",") if part.strip()]
+    if isinstance(raw, list) and raw:
+        out = []
+        for item in raw:
+            out.extend(part.strip() for part in str(item).split(",") if part.strip())
+        return out
+    body = request.data if isinstance(getattr(request, "data", None), dict) else {}
+    ids = body.get("device_ids") if isinstance(body, dict) else None
+    if isinstance(ids, list):
+        return [str(item).strip() for item in ids if str(item).strip()]
+    return None
+
+
 def _bridge_heartbeat(data):
     device = bridge_jobs.record_heartbeat(data)
     return {
@@ -187,8 +222,9 @@ def _bridge_claim_jobs(_request, data):
 
 
 def _bridge_claim_one(request, _data, pk):
-    from biometrics.models import BridgeDeviceJob
     from rest_framework.exceptions import NotFound, ValidationError
+
+    from biometrics.models import BridgeDeviceJob
 
     bid = (request.query_params.get("bridge_device_id") or "").strip()
     with transaction.atomic():
@@ -275,7 +311,6 @@ api = [
             handler=lambda r, d: member.save_profile(r.user, d, complete=True),
             request=ProfileInput,
             permission=MemberOnly,
-        
             examples=[
                 OpenApiExample(
                     "Complete profile",
@@ -299,7 +334,6 @@ api = [
             handler=lambda r, d: member.change_phone(r.user, d["phone_proof_token"]),
             request=auth_s.ProofInput,
             permission=MemberOnly,
-        
             examples=[
                 OpenApiExample(
                     "Change phone with proof",
@@ -338,11 +372,30 @@ api = [
             handler=lambda r, d: member.link_google(r.user, d["id_token"]),
             request=auth_s.GoogleInput,
             permission=MemberOnly,
-        
             examples=[
                 OpenApiExample(
                     "Link Google id_token",
                     value={"id_token": "<firebase-or-google-id-token>"},
+                    request_only=True,
+                ),
+            ],
+        ),
+    ),
+    path(
+        "member/profile/link-apple/",
+        endpoint(
+            "member_link_apple",
+            response=auth_s.MemberOutput,
+            handler=lambda r, d: member.link_apple(r.user, d["id_token"], d.get("full_name", "")),
+            request=auth_s.AppleInput,
+            permission=MemberOnly,
+            examples=[
+                OpenApiExample(
+                    "Link Apple id_token",
+                    value={
+                        "id_token": "<firebase-or-apple-id-token>",
+                        "full_name": "Apple Member",
+                    },
                     request_only=True,
                 ),
             ],
@@ -366,9 +419,7 @@ api = [
         endpoint(
             "admin_member_device_pin_regenerate",
             response=DevicePinOutput,
-            handler=lambda r, d, pk: bio.regenerate_member_device_pin(
-                member.get_member(pk)
-            ),
+            handler=lambda r, d, pk: bio.regenerate_member_device_pin(member.get_member(pk)),
             method="post",
             permission=StaffPermission("members.update"),
             tags=["device"],
@@ -406,7 +457,6 @@ api = [
             request=MonthInput,
             permission=MemberOnly,
             parameters=query_parameters("year", "month"),
-        
             examples=[
                 OpenApiExample(
                     "Month attendance query",
@@ -425,7 +475,6 @@ api = [
             method="post",
             request=MemberSessionAdjustInput,
             permission=MemberOnly,
-        
             examples=[
                 OpenApiExample(
                     "Adjust session duration",
@@ -521,7 +570,6 @@ api = [
             response=MemberCashPaymentRequestSerializer(many=True),
             permission=MemberOnly,
             parameters=query_parameters("status"),
-        
             examples=[
                 OpenApiExample(
                     "Filter by status",
@@ -589,7 +637,6 @@ api = [
             request=IPNInput,
             authentication=[],
             throttle_public=False,
-        
             examples=[
                 OpenApiExample(
                     "SSLCommerz IPN",
@@ -638,7 +685,6 @@ api = [
             authentication=[DeviceAuthentication],
             throttle_public=False,
             tags=["attendance"],
-        
             examples=[
                 OpenApiExample(
                     "Device check-out",
@@ -647,6 +693,26 @@ api = [
                         "source": "device",
                         "checked_in_at": None,
                     },
+                    request_only=True,
+                ),
+            ],
+        ),
+    ),
+    path(
+        "internal/attendance/clear/",
+        endpoint(
+            "attendance_clear_device_logs",
+            response=AttendanceClearOutput,
+            handler=lambda r, d: clear_device_attendance_logs(d),
+            request=AttendanceClearInput,
+            permission=AllowAny,
+            authentication=[DeviceAuthentication],
+            throttle_public=False,
+            tags=["attendance"],
+            examples=[
+                OpenApiExample(
+                    "Clear one scanner's server punches",
+                    value={"bridge_device_id": "dev-f19"},
                     request_only=True,
                 ),
             ],
@@ -679,7 +745,6 @@ api = [
             authentication=[DeviceAuthentication],
             throttle_public=False,
             tags=["device"],
-        
             examples=[
                 OpenApiExample(
                     "Export vault",
@@ -708,7 +773,6 @@ api = [
             authentication=[DeviceAuthentication],
             throttle_public=False,
             tags=["device"],
-        
             examples=[
                 OpenApiExample(
                     "Vault sync ack",
@@ -737,7 +801,6 @@ api = [
             authentication=[DeviceAuthentication],
             throttle_public=False,
             tags=["device"],
-        
             examples=[
                 OpenApiExample(
                     "Vault bulk push",
@@ -782,7 +845,6 @@ api = [
             authentication=[DeviceAuthentication],
             throttle_public=False,
             tags=["device"],
-        
             examples=[
                 OpenApiExample(
                     "Bridge heartbeat",
@@ -810,7 +872,6 @@ api = [
             throttle_public=False,
             tags=["device"],
             parameters=query_parameters("bridge_device_id", "limit", "wait"),
-        
             examples=[
                 OpenApiExample(
                     "Claim jobs query",
@@ -835,6 +896,19 @@ api = [
         ),
     ),
     path(
+        "internal/bridge/jobs/<uuid:pk>/",
+        endpoint(
+            "internal_bridge_job_status",
+            response=BridgeJobStatusOutput,
+            handler=lambda _r, _d, pk: bridge_jobs.job_status(pk),
+            method="get",
+            permission=AllowAny,
+            authentication=[DeviceAuthentication],
+            throttle_public=False,
+            tags=["device"],
+        ),
+    ),
+    path(
         "internal/bridge/jobs/<uuid:pk>/complete/",
         endpoint(
             "internal_bridge_job_complete",
@@ -845,7 +919,6 @@ api = [
             authentication=[DeviceAuthentication],
             throttle_public=False,
             tags=["device"],
-        
             examples=[
                 OpenApiExample(
                     "Job succeeded",
@@ -858,6 +931,29 @@ api = [
     path("admin/members/", AdminMemberList.as_view()),
     path("admin/members/<uuid:pk>/", AdminMemberDetail.as_view()),
     path(
+        "admin/attendance/occupancy/",
+        endpoint(
+            "admin_attendance_occupancy",
+            response=OccupancyOutput,
+            handler=lambda r, d: occupancy(),
+            method="get",
+            permission=StaffPermission("dashboard.view"),
+            tags=["attendance"],
+        ),
+    ),
+    path(
+        "admin/members/<uuid:pk>/attendance/",
+        endpoint(
+            "admin_member_attendance",
+            response=MonthOutput,
+            handler=lambda r, d, pk: admin_month_attendance(member.get_member(pk), **d),
+            method="get",
+            request=MonthInput,
+            permission=StaffPermission("members.view"),
+            parameters=query_parameters("year", "month"),
+        ),
+    ),
+    path(
         "admin/members/<uuid:pk>/phone/",
         endpoint(
             "admin_link_member_phone",
@@ -865,7 +961,6 @@ api = [
             handler=lambda r, d, pk: member.admin_link_phone(r.user, member.get_member(pk), d),
             request=auth_s.VerifyInput,
             permission=StaffPermission("members.update"),
-        
             examples=[
                 OpenApiExample(
                     "Link member phone",
@@ -885,7 +980,6 @@ api = [
             ),
             request=FingerprintInput,
             permission=StaffPermission("members.update"),
-        
             examples=[
                 OpenApiExample(
                     "Set fingerprint status",
@@ -925,12 +1019,30 @@ api = [
             "admin_device_controllers_remove",
             response=DeviceControllerRemovedOutput,
             handler=lambda r, d, staff_id: bio.remove_device_controller(
-                r.user, bio.device_controller_input_staff(staff_id)
+                r.user,
+                bio.device_controller_input_staff(staff_id),
+                device_ids=_controller_device_ids(r),
             ),
             method="delete",
             permission=StaffPermission("device_controllers.delete"),
         ),
     ),
+    path(
+        "admin/devices/",
+        endpoint(
+            "admin_devices_list",
+            response=DeviceRegistryListOutput,
+            handler=lambda r, d: bio.list_devices(),
+            method="get",
+            permission=AdminOnly,
+            tags=["device"],
+        ),
+    ),
+    path("admin/devices/users/delete-all/", AdminDeviceUsersDeleteAll.as_view()),
+    path("admin/devices/<uuid:pk>/", AdminDeviceDetail.as_view()),
+    path("admin/devices/<uuid:pk>/users/", AdminDeviceUsers.as_view()),
+    path("admin/devices/<uuid:pk>/users/delete/", AdminDeviceUserDelete.as_view()),
+    path("admin/staff/<uuid:pk>/device-grants/", StaffDeviceGrantsView.as_view()),
     path(
         "admin/members/<uuid:pk>/fingerprint/templates/",
         endpoint(
@@ -947,10 +1059,58 @@ api = [
             "admin_member_fingerprint_template_delete",
             response=MemberTemplatesOutput,
             handler=lambda r, d, pk, finger_id: bio.delete_member_template(
-                r.user, member.get_member(pk), finger_id
+                r.user,
+                member.get_member(pk),
+                finger_id,
+                device_id=(d.get("device_id") or None) or None,
+                defer_fanout=bool(d.get("defer_fanout")),
             ),
             method="delete",
+            request=FingerprintDeleteInput,
             permission=StaffPermission("members.delete"),
+        ),
+    ),
+    path(
+        "admin/members/<uuid:pk>/fingerprint/sync/",
+        endpoint(
+            "admin_member_fingerprint_sync",
+            response=FingerprintSyncOutput,
+            handler=lambda r, d, pk: bio.sync_member_fingerprints(
+                r.user,
+                member.get_member(pk),
+                device_id=(d.get("device_id") or None) or None,
+                source_device_id=(d.get("source_device_id") or None) or None,
+            ),
+            request=FingerprintSyncInput,
+            permission=StaffPermission("members.update"),
+        ),
+    ),
+    path(
+        "admin/members/<uuid:pk>/fingerprint/delete-sync/",
+        endpoint(
+            "admin_member_fingerprint_delete_sync",
+            response=FingerprintSyncOutput,
+            handler=lambda r, d, pk: bio.sync_member_fingerprint_delete(
+                r.user,
+                member.get_member(pk),
+                d["finger_id"],
+                source_device_id=(d.get("source_device_id") or None) or None,
+            ),
+            request=FingerprintDeleteSyncInput,
+            permission=StaffPermission("members.delete"),
+        ),
+    ),
+    path(
+        "admin/members/<uuid:pk>/fingerprint/enroll/cancel/",
+        endpoint(
+            "admin_member_fingerprint_enroll_cancel",
+            response=EnrollCancelOutput,
+            handler=lambda r, d, pk: bio.cancel_enroll_interactive(
+                member.get_member(pk),
+                device_id=(d.get("device_id") or None) or None,
+            ),
+            request=EnrollCancelInput,
+            permission=StaffPermission("members.update"),
         ),
     ),
     path(
@@ -964,10 +1124,10 @@ api = [
                 d["finger_id"],
                 pin=d.get("pin", "") or "",
                 device_id=(d.get("device_id") or None) or None,
+                defer_sync=bool(d.get("defer_sync")),
             ),
             request=EnrollInteractiveInput,
             permission=StaffPermission("members.update"),
-        
             examples=[
                 OpenApiExample(
                     "Interactive enroll",
@@ -1007,7 +1167,6 @@ api = [
             request=PlanInput,
             permission=StaffPermission("members.update"),
             parameters=query_parameters("plan_id"),
-        
             examples=[
                 OpenApiExample(
                     "Cash preview",
@@ -1029,7 +1188,6 @@ api = [
             request=PlanInput,
             permission=StaffPermission("members.update"),
             status=201,
-        
             examples=[
                 OpenApiExample(
                     "Receive cash",
@@ -1054,7 +1212,6 @@ api = [
             response=CashPaymentRequestSerializer(many=True),
             permission=StaffPermission("cash_requests.view"),
             parameters=query_parameters("status"),
-        
             examples=[
                 OpenApiExample(
                     "Pending cash requests",
@@ -1184,9 +1341,57 @@ api = [
             "admin_staff_fingerprint_template_delete",
             response=StaffTemplatesOutput,
             handler=lambda r, d, pk, finger_id: bio.delete_staff_template(
-                r.user, bio.staff_profile_for_user(staff_by_id(pk)), finger_id
+                r.user,
+                bio.staff_profile_for_user(staff_by_id(pk)),
+                finger_id,
+                device_id=(d.get("device_id") or None) or None,
+                defer_fanout=bool(d.get("defer_fanout")),
             ),
             method="delete",
+            request=FingerprintDeleteInput,
+            permission=SuperOnly,
+        ),
+    ),
+    path(
+        "admin/staff/<uuid:pk>/fingerprint/sync/",
+        endpoint(
+            "admin_staff_fingerprint_sync",
+            response=FingerprintSyncOutput,
+            handler=lambda r, d, pk: bio.sync_staff_fingerprints(
+                r.user,
+                bio.staff_profile_for_user(staff_by_id(pk)),
+                device_id=(d.get("device_id") or None) or None,
+                source_device_id=(d.get("source_device_id") or None) or None,
+            ),
+            request=FingerprintSyncInput,
+            permission=SuperOnly,
+        ),
+    ),
+    path(
+        "admin/staff/<uuid:pk>/fingerprint/delete-sync/",
+        endpoint(
+            "admin_staff_fingerprint_delete_sync",
+            response=FingerprintSyncOutput,
+            handler=lambda r, d, pk: bio.sync_staff_fingerprint_delete(
+                r.user,
+                bio.staff_profile_for_user(staff_by_id(pk)),
+                d["finger_id"],
+                source_device_id=(d.get("source_device_id") or None) or None,
+            ),
+            request=FingerprintDeleteSyncInput,
+            permission=SuperOnly,
+        ),
+    ),
+    path(
+        "admin/staff/<uuid:pk>/fingerprint/enroll/cancel/",
+        endpoint(
+            "admin_staff_fingerprint_enroll_cancel",
+            response=EnrollCancelOutput,
+            handler=lambda r, d, pk: bio.cancel_staff_enroll_interactive(
+                bio.staff_profile_for_user(staff_by_id(pk)),
+                device_id=(d.get("device_id") or None) or None,
+            ),
+            request=EnrollCancelInput,
             permission=SuperOnly,
         ),
     ),
@@ -1200,10 +1405,10 @@ api = [
                 bio.staff_profile_for_user(staff_by_id(pk)),
                 d["finger_id"],
                 device_id=(d.get("device_id") or None) or None,
+                defer_sync=bool(d.get("defer_sync")),
             ),
             request=EnrollInteractiveInput,
             permission=SuperOnly,
-        
             examples=[
                 OpenApiExample(
                     "Staff interactive enroll",
@@ -1273,7 +1478,6 @@ api = [
             method="put",
             request=WeekInput,
             permission=StaffPermission("gym_hours.update"),
-        
             examples=[
                 OpenApiExample(
                     "Update week hours",
@@ -1306,7 +1510,6 @@ api = [
             parameters=query_parameters(
                 "range", "date", "from", "to", "dates", "member_id", "channel", "limit"
             ),
-        
             examples=[
                 OpenApiExample(
                     "Revenue this month",
@@ -1326,7 +1529,6 @@ api = [
             request=ReportDateQuery,
             permission=StaffPermission("reports.view"),
             parameters=query_parameters("range", "date", "from", "to", "dates"),
-        
             examples=[
                 OpenApiExample(
                     "Cash vs online this month",
@@ -1346,7 +1548,6 @@ api = [
             request=ChannelDateQuery,
             permission=StaffPermission("reports.view"),
             parameters=query_parameters("range", "date", "from", "to", "dates", "channel"),
-        
             examples=[
                 OpenApiExample(
                     "Member collections",
@@ -1366,7 +1567,6 @@ api = [
             request=ReportDateQuery,
             permission=StaffPermission("reports.view"),
             parameters=query_parameters("range", "date", "from", "to", "dates"),
-        
             examples=[
                 OpenApiExample(
                     "Revenue vs expense",
@@ -1386,7 +1586,6 @@ api = [
             request=MembershipStatusQuery,
             permission=StaffPermission("reports.view"),
             parameters=query_parameters("within_days"),
-        
             examples=[
                 OpenApiExample(
                     "Membership status window",
@@ -1406,7 +1605,6 @@ api = [
             request=ReportDateQuery,
             permission=StaffPermission("reports.view"),
             parameters=query_parameters("range", "date", "from", "to", "dates"),
-        
             examples=[
                 OpenApiExample(
                     "Expenses by admin",
@@ -1445,7 +1643,6 @@ api = [
             request=ReportDateQuery,
             permission=StaffPermission("reports.view"),
             parameters=query_parameters("range", "date", "from", "to", "dates"),
-        
             examples=[
                 OpenApiExample(
                     "Admission report",
@@ -1465,7 +1662,6 @@ api = [
             request=ChannelDateQuery,
             permission=StaffPermission("reports.view"),
             parameters=query_parameters("range", "date", "from", "to", "dates", "channel"),
-        
             examples=[
                 OpenApiExample(
                     "Plan mix",
@@ -1510,7 +1706,9 @@ urlpatterns = [
     path("openapi.yaml", VersionedSchemaView.as_view(), name="schema"),
     path("openapi.json", VersionedSchemaView.as_view(), name="schema-json"),
     path("openapi/v1.yaml", VersionedSchemaView.as_view(), {"version": "v1"}, name="schema-v1"),
-    path("openapi/v1.json", VersionedSchemaView.as_view(), {"version": "v1"}, name="schema-v1-json"),
+    path(
+        "openapi/v1.json", VersionedSchemaView.as_view(), {"version": "v1"}, name="schema-v1-json"
+    ),
     path(
         "openapi/v1/<slug:feature>.yaml",
         FeatureSchemaView.as_view(),

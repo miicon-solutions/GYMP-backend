@@ -5,6 +5,15 @@ from members.models import MemberProfile
 
 
 class FingerprintDevice(Entity):
+    ROLE_CHECK_IN = "check_in"
+    ROLE_CHECK_OUT = "check_out"
+    ROLE_BOTH = "both"
+    ROLE_CHOICES = (
+        (ROLE_CHECK_IN, ROLE_CHECK_IN),
+        (ROLE_CHECK_OUT, ROLE_CHECK_OUT),
+        (ROLE_BOTH, ROLE_BOTH),
+    )
+
     name = models.CharField(max_length=120)
     lan_ip = models.CharField(max_length=64)
     port = models.PositiveIntegerField(default=4370)
@@ -16,6 +25,10 @@ class FingerprintDevice(Entity):
     is_active = models.BooleanField(default=True)
     scanner_online = models.BooleanField(default=False)
     last_seen_at = models.DateTimeField(null=True, blank=True)
+    attendance_role = models.CharField(max_length=16, choices=ROLE_CHOICES, default=ROLE_BOTH)
+    sync_templates = models.BooleanField(default=True)
+    fp_version = models.PositiveIntegerField(null=True, blank=True)
+    pin_width = models.PositiveSmallIntegerField(null=True, blank=True)
 
     class Meta(Entity.Meta):
         constraints = [
@@ -35,6 +48,8 @@ class MemberBiometricTemplate(Entity):
     template_format = models.CharField(max_length=32, default="zk")
     template_ciphertext = models.TextField()
     template_sha256 = models.CharField(max_length=64)
+    fp_version = models.PositiveIntegerField(null=True, blank=True)
+    source_bridge_device_id = models.CharField(max_length=64, blank=True, default="")
     enrolled_at = models.DateTimeField(auto_now_add=True)
 
     class Meta(Entity.Meta):
@@ -60,6 +75,8 @@ class StaffBiometricTemplate(Entity):
     template_format = models.CharField(max_length=32, default="zk")
     template_ciphertext = models.TextField()
     template_sha256 = models.CharField(max_length=64)
+    fp_version = models.PositiveIntegerField(null=True, blank=True)
+    source_bridge_device_id = models.CharField(max_length=64, blank=True, default="")
     enrolled_at = models.DateTimeField(auto_now_add=True)
 
     class Meta(Entity.Meta):
@@ -84,6 +101,7 @@ class FingerprintDeviceSyncState(models.Model):
     templates_synced_at = models.DateTimeField(null=True, blank=True)
     pin_synced_at = models.DateTimeField(null=True, blank=True)
     last_error = models.TextField(blank=True)
+    sync_status = models.CharField(max_length=16, blank=True, default="")
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -105,6 +123,7 @@ class FingerprintDeviceStaffSyncState(models.Model):
     )
     templates_synced_at = models.DateTimeField(null=True, blank=True)
     last_error = models.TextField(blank=True)
+    sync_status = models.CharField(max_length=16, blank=True, default="")
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -112,6 +131,25 @@ class FingerprintDeviceStaffSyncState(models.Model):
             models.UniqueConstraint(
                 fields=["device", "staff"], name="fingerprint_device_staff_sync"
             ),
+        ]
+
+
+class StaffDeviceGrant(Entity):
+    """Per-device scanner menu privilege for a staff member."""
+
+    staff = models.ForeignKey(
+        "accounts.StaffProfile",
+        on_delete=models.CASCADE,
+        related_name="device_grants",
+    )
+    device = models.ForeignKey(
+        FingerprintDevice, on_delete=models.CASCADE, related_name="staff_grants"
+    )
+    is_controller = models.BooleanField(default=False)
+
+    class Meta(Entity.Meta):
+        constraints = [
+            models.UniqueConstraint(fields=["staff", "device"], name="staff_device_grant_unique"),
         ]
 
 
@@ -126,6 +164,8 @@ class BridgeDeviceJob(Entity):
     KIND_PUSH_USER = "push_user"
     KIND_DELETE_FINGERPRINT = "delete_fingerprint"
     KIND_REVOKE_ACCESS = "revoke_access"
+    KIND_LIST_USERS = "list_users"
+    KIND_DELETE_ALL_USERS = "delete_all_users"
     KIND_CHOICES = (
         (KIND_DEVICE_STATUS, KIND_DEVICE_STATUS),
         (KIND_ENSURE_USER, KIND_ENSURE_USER),
@@ -135,6 +175,8 @@ class BridgeDeviceJob(Entity):
         (KIND_PUSH_USER, KIND_PUSH_USER),
         (KIND_DELETE_FINGERPRINT, KIND_DELETE_FINGERPRINT),
         (KIND_REVOKE_ACCESS, KIND_REVOKE_ACCESS),
+        (KIND_LIST_USERS, KIND_LIST_USERS),
+        (KIND_DELETE_ALL_USERS, KIND_DELETE_ALL_USERS),
     )
 
     STATUS_PENDING = "pending"

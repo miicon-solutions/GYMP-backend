@@ -36,6 +36,7 @@ _PROFILE_PUT_RESPONSE = OpenApiExample(
         "full_name": "Rahim Uddin",
         "email": None,
         "signed_in_with_google": False,
+        "signed_in_with_apple": False,
         "profile_complete": True,
         "membership_status": "active",
         "emergency_name": "Karim Uddin",

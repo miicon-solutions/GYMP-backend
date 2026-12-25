@@ -3,8 +3,8 @@
 Member in-app notification feed, FCM device registration, SMS delivery (critical system + optional announcements), and staff announcement campaigns.
 
 - **OpenAPI:** `/openapi/v1/notifications.yaml`
-- **Base paths:** `/api/v1/member/notifications/`, `/api/v1/member/devices/fcm/`, `/api/v1/admin/notifications/`
-- **Auth:** Member or staff Bearer for FCM devices **and** the in-app feed; staff with `notifications.*` for announcement campaigns; staff with `cash_requests.view` receive cash-request inbox + FCM; staff with `music.view` receive FloorCue request inbox + FCM
+- **Base paths:** `/api/v1/member/notifications/`, `/api/v1/member/devices/fcm/`, `/api/v1/admin/notifications/`, `/api/v1/admin/notifications/test-push/`
+- **Auth:** Member or staff Bearer for FCM devices **and** the in-app feed; any staff Bearer for self-test push; staff with `notifications.*` for announcement campaigns; staff with `cash_requests.view` receive cash-request inbox + FCM; staff with `music.view` receive FloorCue request inbox + FCM
 
 ## Member / staff feed
 
@@ -27,6 +27,18 @@ Resource fields: `id`, `kind` (`membership` \| `payment` \| `attendance` \| `gen
 
 Members **and staff** register on this path (same Firebase project). Staff tokens receive operational pushes (e.g. new cash payment request). Invalid / unregistered tokens are dropped on send; APNs credential or sender-id misconfig must **not** delete tokens. iOS requires an APNs auth key on the matching Firebase iOS app bundle id. Android FCM uses channel `pure_fitness_push` (high importance); the mobile app creates that channel and shows local notifications while foregrounded.
 
+## Staff self-test push
+
+Any signed-in staff (`AdminOnly`, no `notifications.*` grant) can send a test push to **their own** registered devices.
+
+| Method | Path | Permission |
+|---|---|---|
+| `POST` | `/api/v1/admin/notifications/test-push/` | `AdminOnly` |
+
+Creates an inbox row (`code=push_test`, kind `general`) and sends FCM synchronously (`type=push_test`, no `member_id`). Response: `notification_id`, `push_sent`, `push_failed`, `push_skipped` (`null` \| `no_device` \| `unconfigured` \| `mirror_allowlist`), optional `errors`. Empty POST body. Throttled to 5 requests / 60s per staff user.
+
+Local `MIRROR_NOTIFY_MEMBER_ID` normally skips staff FCM (staff have no `MemberProfile`). This self-test **bypasses** that allowlist so a signed-in staff device can still verify delivery. Operational staff pushes (cash / music / ops) stay allowlist-gated. Missing Firebase credentials return `push_skipped=unconfigured` instead of 500.
+
 Optional `language` (`en` \| `bn`) updates `User.preferred_language` (default **`bn`**). The mobile app sends the current `LocaleCubit` language on register and again when the user toggles language.
 
 System FCM title/body follow **`preferred_language`** (Bangla or English tray copy; amounts use Indian comma grouping and locale digits, e.g. `৳1,50,000` / `৳১,৫০,০০০`). Missing/invalid language → `bn`. System SMS wording stays **English** (amounts still comma-formatted in EN). In-app feed still stores ARB `title_key` / `body_key` for client localization. Announcement pushes use staff free-text as-is.
@@ -39,7 +51,7 @@ Member opt-out: `MemberProfile.push_enabled` (default true). SMS opt-out: `Membe
 
 ## SMS delivery
 
-Uses sms.net.bd (`SMS_NET_BD_API_KEY`, optional `SMS_NET_BD_SENDER_ID`) via `accounts.providers.send_sms_message`. **Requires a real API key** — without it, notification SMS is skipped (`sms_unconfigured`) and logged; in-app/push still work. OTP auth uses the OTP-only `send_sms` wrapper (which honors `OTP_DEV_BYPASS`); notification SMS never uses that bypass.
+Uses sms.net.bd (`SMS_NET_BD_API_KEY`, optional `SMS_NET_BD_SENDER_ID`) via `accounts.providers.send_sms_message`. **Requires a real API key** — without it, notification SMS is skipped (`sms_unconfigured`) and logged; in-app/push still work. OTP auth uses the OTP-only `send_sms` wrapper (which honors `OTP_DEV_BYPASS`); notification SMS never uses that bypass. Locally, `MIRROR_NOTIFY_MEMBER_ID` skips SMS and FCM unless the recipient is one of those comma-separated member ids.
 
 System SMS bodies are fixed **English** plain text (no member locale on the API). Announcement SMS uses staff free-text (`"{title}: {body}"`). SMS failures are non-fatal for notifications (in-app row remains; stats count `sms_failed`).
 
@@ -60,6 +72,8 @@ System SMS bodies are fixed **English** plain text (no member locale on the API)
 | `fingerprint_ready` | Enroll/pull or manual status → ready | yes | no |
 | `membership_expiring` | Cron 7d and 1d before expiry | yes | **yes** |
 | `membership_expired` | Cron when past `expires_on` (flip + catch-up) | yes | **yes** |
+| `attendance_session_complete` | Member device check-out | yes | no |
+| `push_test` | Staff self-test (`POST …/admin/notifications/test-push/`) | yes | no |
 
 ### Membership expiry cron (host, Asia/Dhaka)
 

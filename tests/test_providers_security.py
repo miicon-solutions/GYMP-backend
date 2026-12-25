@@ -58,6 +58,20 @@ def test_sms_message_custom_body(settings):
         assert post.call_args.kwargs["data"]["to"] == "8801712345678"
 
 
+@pytest.mark.django_db
+def test_mirror_sms_allowlist_permits_only_target_member(settings, member, other_member, staff):
+    settings.SMS_NET_BD_API_KEY = "test-key"
+    settings.MIRROR_NOTIFY_MEMBER_ID = "PF-0005"
+    member.member_profile.member_id = "PF-0005"
+    member.member_profile.save(update_fields=["member_id"])
+    with patch("accounts.providers.httpx.post", return_value=response({"error": 0})) as post:
+        providers.send_sms_message(member.phone_e164, "Allowed")
+        assert post.call_count == 1
+        providers.send_sms_message(other_member.phone_e164, "Blocked member")
+        providers.send_sms_message(staff.phone_e164, "Blocked staff")
+        assert post.call_count == 1
+
+
 def test_otp_dev_bypass_skips_otp_sms_only(settings):
     settings.SMS_NET_BD_API_KEY = "test-key"
     settings.OTP_DEV_BYPASS = True
@@ -152,6 +166,35 @@ def test_firebase_rejects_other_providers_unverified_and_incomplete(identity, se
     ):
         with pytest.raises(AuthenticationFailed):
             providers.verify_google("id-token")
+
+
+def test_firebase_apple_accepts_uid_without_email(settings):
+    settings.FIREBASE_CREDENTIALS_FILE = "/not-read.json"
+    identity = {
+        "uid": "apple-u",
+        "firebase": {"sign_in_provider": "apple.com"},
+    }
+    with (
+        patch("accounts.providers.firebase_app"),
+        patch("firebase_admin.auth.verify_id_token", return_value=identity),
+    ):
+        assert providers.verify_apple("id-token") == identity
+
+
+def test_firebase_apple_rejects_google_provider(settings):
+    settings.FIREBASE_CREDENTIALS_FILE = "/not-read.json"
+    identity = {
+        "uid": "u",
+        "email": "a@example.com",
+        "email_verified": True,
+        "firebase": {"sign_in_provider": "google.com"},
+    }
+    with (
+        patch("accounts.providers.firebase_app"),
+        patch("firebase_admin.auth.verify_id_token", return_value=identity),
+    ):
+        with pytest.raises(AuthenticationFailed):
+            providers.verify_apple("id-token")
 
 
 def test_firebase_verifies_revocation(settings):

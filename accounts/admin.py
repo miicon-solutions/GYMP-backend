@@ -13,7 +13,7 @@ from core.admin import OperatorModelAdmin
 
 @admin.register(User)
 class UserAdmin(OperatorModelAdmin):
-    # Password hash and firebase_uid stay off the form; set passwords via bootstrap/seed only.
+    # Password hash, firebase_uid, and apple_uid stay off the form; set passwords via bootstrap/seed only.
     # Deleting a user cascades staff/member profile, payments, sessions, and check-ins.
     fields = [
         "id",

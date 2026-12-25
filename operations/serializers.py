@@ -37,6 +37,33 @@ class StaffSerializer(serializers.Serializer):
 
 class DeviceControllerInput(serializers.Serializer):
     staff_id = serializers.UUIDField()
+    device_ids = serializers.ListField(
+        child=serializers.CharField(), required=False, allow_empty=True
+    )
+
+
+class StaffDeviceGrantItem(serializers.Serializer):
+    device_id = serializers.CharField(required=False, allow_blank=True)
+    bridge_device_id = serializers.CharField(required=False, allow_blank=True)
+    is_controller = serializers.BooleanField()
+
+
+class StaffDeviceGrantsInput(serializers.Serializer):
+    grants = StaffDeviceGrantItem(many=True)
+
+
+class StaffDeviceGrantRow(serializers.Serializer):
+    device_id = serializers.CharField()
+    bridge_device_id = serializers.CharField(allow_blank=True)
+    name = serializers.CharField()
+    is_controller = serializers.BooleanField()
+
+
+class StaffDeviceGrantsOutput(serializers.Serializer):
+    staff_id = serializers.CharField()
+    short_id = serializers.CharField()
+    device_admin = serializers.BooleanField()
+    devices = StaffDeviceGrantRow(many=True)
 
 
 class DeviceControllerOutput(serializers.Serializer):
@@ -46,6 +73,9 @@ class DeviceControllerOutput(serializers.Serializer):
     is_active = serializers.BooleanField()
     fingerprint_status = serializers.CharField()
     device_admin = serializers.BooleanField()
+    device_ids = serializers.ListField(
+        child=serializers.CharField(), required=False
+    )
 
 
 class DeviceControllersOutput(serializers.Serializer):
